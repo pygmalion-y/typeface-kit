@@ -17,6 +17,19 @@
     "node": ">=22.0.0"
   },
   "keywords": [
+    "typeface",
+    "typography",
+    "specimen",
+    "type-specimen",
+    "font-tester",
+    "font-preview",
+    "glyph-inspector",
+    "variable-fonts",
+    "opentype",
+    "woff2",
+    "bezier",
+    "type-foundry",
+    "font-protection",
     "astro-component",
     "astro-integration",
     "withastro",
@@ -26,16 +39,15 @@
     "vue",
     "svelte",
     "solid",
-    "typography",
-    "typeface",
-    "specimen",
-    "glyph-inspector",
+    "shadcn",
+    "tailwindcss",
     "ui",
     "css"
   ],
   "files": [
     "dist",
     "README.md",
+    "README.zh-CN.md",
     "LICENSE"
   ],
   "sideEffects": [
