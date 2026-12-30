@@ -8,12 +8,12 @@
 
 Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, Solid, Web Components, or plain HTML—with zero layout shift and optional commercial font protection.
 
-[[https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml/badge.svg]](https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml)
-[[https://img.shields.io/npm/v/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b]](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
-[[https://img.shields.io/npm/dm/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b]](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
-[[https://img.shields.io/badge/License-MIT-18181b.svg]](./LICENSE)
-[[https://img.shields.io/badge/node-%3E%3D22.0.0-18181b.svg]](./package.json)
-[[https://img.shields.io/github/stars/pygmalion-y/typeface-kit?style=flat&color=18181b]](https://github.com/pygmalion-y/typeface-kit/stargazers)
+[![CI](https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b)](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
+[![npm downloads](https://img.shields.io/npm/dm/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b)](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
+[![License: MIT](https://img.shields.io/badge/License-MIT-18181b.svg)](./LICENSE)
+[![Node >=22](https://img.shields.io/badge/node-%3E%3D22.0.0-18181b.svg)](./package.json)
+[![GitHub stars](https://img.shields.io/github/stars/pygmalion-y/typeface-kit?style=flat&color=18181b)](https://github.com/pygmalion-y/typeface-kit/stargazers)
 
 
 **English** · [简体中文](./README.zh-CN.md)
@@ -30,7 +30,7 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
   <img src="./screenshots/glyph-inspector-demo.webp" alt="Interactive Glyph Inspector cycling through Bézier outlines, control handles, and font metrics in Hibana Regular" width="100%" />
 </p>
 
-> **Live production showcase:** Used on [pygmalion.xyz](https://pygmalion.xyz) to power interactive typeface specimens and glyph inspection.
+> **Live production showcase:** Used on [pygmalion.xyz](https://pygmalion.xyz/typefaces/hibana) to power interactive typeface specimens and glyph inspection.
 
 ## Built For
 
@@ -38,7 +38,7 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
 - **Design studios & portfolio sites** showcasing custom typefaces with zero Cumulative Layout Shift (CLS), automatic dark mode, and one-line Tailwind v4 / shadcn/ui theming.
 - **Design-system & web teams** documenting brand typography across Astro, React, Vue, Svelte, Solid, or static HTML from a single zero-lock-in component kit.
 
-> **In production:** Used on [pygmalion.xyz](https://pygmalion.xyz) to power live interactive typeface specimens and glyph inspection.
+> **In production:** Used on [pygmalion.xyz](https://pygmalion.xyz/typefaces/hibana) to power live interactive typeface specimens and glyph inspection.
 
 ## What's Included
 

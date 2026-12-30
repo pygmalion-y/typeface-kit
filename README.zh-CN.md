@@ -8,12 +8,12 @@
 
 在 Astro、React、Vue、Svelte、Solid、Web Components 或原生 HTML 中快速构建字体厂级别的字体展示与字形检视体验——零布局偏移（CLS），并可选配商用字体防盗保护。
 
-[[https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml/badge.svg]](https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml)
-[[https://img.shields.io/npm/v/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b]](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
-[[https://img.shields.io/npm/dm/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b]](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
-[[https://img.shields.io/badge/License-MIT-18181b.svg]](./LICENSE)
-[[https://img.shields.io/badge/node-%3E%3D22.0.0-18181b.svg]](./package.json)
-[[https://img.shields.io/github/stars/pygmalion-y/typeface-kit?style=flat&color=18181b]](https://github.com/pygmalion-y/typeface-kit/stargazers)
+[![CI](https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/pygmalion-y/typeface-kit/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b)](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
+[![npm downloads](https://img.shields.io/npm/dm/%40pygmalion-y%2Ftypeface-kit?style=flat&color=18181b)](https://www.npmjs.com/package/@pygmalion-y/typeface-kit)
+[![License: MIT](https://img.shields.io/badge/License-MIT-18181b.svg)](./LICENSE)
+[![Node >=22](https://img.shields.io/badge/node-%3E%3D22.0.0-18181b.svg)](./package.json)
+[![GitHub stars](https://img.shields.io/github/stars/pygmalion-y/typeface-kit?style=flat&color=18181b)](https://github.com/pygmalion-y/typeface-kit/stargazers)
 
 
 [English](./README.md) · **简体中文**
@@ -30,7 +30,7 @@
   <img src="./screenshots/glyph-inspector-demo.webp" alt="字形检视器演示：展示 Hibana Regular 真实贝塞尔轮廓、控制柄、节点与字体度量线" width="100%" />
 </p>
 
-> **线上实际案例：** 已在 [pygmalion.xyz](https://pygmalion.xyz) 上线，用于驱动交互式字体样本展示与字形轮廓检视。
+> **线上实际案例：** 已在 [pygmalion.xyz](https://pygmalion.xyz/zh/typefaces/hibana) 上线，用于驱动交互式字体样本展示与字形轮廓检视。
 
 ## 适用人群
 
@@ -38,7 +38,7 @@
 - **设计工作室与个人作品集** — 以零布局偏移（CLS）、开箱即用的暗色模式和一行引入的 Tailwind v4 / shadcn/ui 主题桥接呈现定制字体。
 - **设计系统与前端团队** — 用一套零框架绑定的组件库，在 Astro、React、Vue、Svelte、Solid 或纯静态 HTML 中统一维护品牌字体规范。
 
-> **实际案例：** 已在 [pygmalion.xyz](https://pygmalion.xyz) 上线，用于驱动交互式字体样本展示与字形轮廓检视。
+> **实际案例：** 已在 [pygmalion.xyz](https://pygmalion.xyz/zh/typefaces/hibana) 上线，用于驱动交互式字体样本展示与字形轮廓检视。
 
 ## 核心组件与特性
 
