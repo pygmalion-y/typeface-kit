@@ -1,5 +1,5 @@
 /**
- * Public isomorphic entrypoint for `@pygmalion/typeface-kit`.
+ * Public isomorphic entrypoint for `@pygmalion-y/typeface-kit`.
  * Contains zero Node-only (`node:*`, `fontkit`) imports so it is safe in both SSR and browsers.
  */
 export * from './types/class-names';

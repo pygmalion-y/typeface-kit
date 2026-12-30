@@ -1,5 +1,5 @@
 /**
- * Side-effect-free custom element & imperative mount entrypoint for `@pygmalion/typeface-kit`.
+ * Side-effect-free custom element & imperative mount entrypoint for `@pygmalion-y/typeface-kit`.
  * Import and call `defineTypefaceElements()` or `mountSpecimen()` / `mountGlyphInspector()`
  * in Vanilla JS, React, Vue, Svelte, or Solid apps.
  */

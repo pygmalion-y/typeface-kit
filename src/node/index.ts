@@ -1,5 +1,5 @@
 /**
- * Node-only build-time utilities for `@pygmalion/typeface-kit`.
+ * Node-only build-time utilities for `@pygmalion-y/typeface-kit`.
  * Never import this entrypoint from browser/client scripts.
  */
 export * from './fontkit-font';

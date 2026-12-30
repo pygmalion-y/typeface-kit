@@ -5,8 +5,8 @@
  * Example:
  * ```svelte
  * <script>
- *   import '@pygmalion/typeface-kit/styles/all.css';
- *   import { typefaceSpecimen, glyphInspector } from '@pygmalion/typeface-kit/svelte';
+ *   import '@pygmalion-y/typeface-kit/styles/all.css';
+ *   import { typefaceSpecimen, glyphInspector } from '@pygmalion-y/typeface-kit/svelte';
  * </script>
  * <type-specimen use:typefaceSpecimen={{ fontFamily: 'MyFont', text: 'Hello', onChange }}></type-specimen>
  * <glyph-inspector use:glyphInspector={{ fontFamily: 'MyFont', fontUrl: '/font.otf', searchable: true }}></glyph-inspector>

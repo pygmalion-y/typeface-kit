@@ -1,5 +1,5 @@
 /**
- * Optional host CSS class hooks so apps can integrate `@pygmalion/typeface-kit`
+ * Optional host CSS class hooks so apps can integrate `@pygmalion-y/typeface-kit`
  * with existing design-system selectors or E2E contracts without leaking host
  * naming into the package.
  */

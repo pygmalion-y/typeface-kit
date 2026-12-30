@@ -1,5 +1,5 @@
 /**
- * Builds publish-ready `dist/` artifacts for `@pygmalion/typeface-kit`:
+ * Builds publish-ready `dist/` artifacts for `@pygmalion-y/typeface-kit`:
  *  - `.d.ts` declarations via `tsc -p tsconfig.build.json`
  *  - ESM `.js` modules via `esbuild` with rewritten relative `.js` specifiers
  *  - Published framework entrypoints (`dist/react.js`, `dist/vue.js`, `dist/svelte.js`, `dist/solid.js`) + `.d.ts`

@@ -1,5 +1,5 @@
 /**
- * Optional Astro integration for `@pygmalion/typeface-kit`.
+ * Optional Astro integration for `@pygmalion-y/typeface-kit`.
  * Configures Vite chunk splitting for `opentype.js` and optionally attaches font-protection build rules.
  */
 import type { AstroIntegration } from 'astro';
@@ -14,7 +14,7 @@ export interface TypefaceKitIntegrationOptions {
 
 export function typefaceKit(options: TypefaceKitIntegrationOptions = {}): AstroIntegration {
   return {
-    name: '@pygmalion/typeface-kit',
+    name: '@pygmalion-y/typeface-kit',
     hooks: {
       'astro:config:setup': ({ updateConfig }) => {
         const plugins = options.protection ? [createFontProtectionVitePlugin(options.protection)] : [];
@@ -24,7 +24,7 @@ export function typefaceKit(options: TypefaceKitIntegrationOptions = {}): AstroI
           vite: {
             plugins,
             ssr: {
-              noExternal: ['@pygmalion/typeface-kit'],
+              noExternal: ['@pygmalion-y/typeface-kit'],
             },
             ...(splitOpentype
               ? {

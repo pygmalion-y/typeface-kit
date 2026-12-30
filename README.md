@@ -1,4 +1,4 @@
-# `@pygmalion/typeface-kit`
+# `@pygmalion-y/typeface-kit`
 
 Reusable Astro components (`<Specimen />` and `<GlyphsInspector />`), pure Web Components, and framework adapters (React, Vue, Svelte, Solid, CDN) for interactive typeface specimens and glyph inspection, with optional multi-axis variable font support, pluggable labels, `--tf-*` CSS tokens, optional WOFF2 client decoding, and toggleable font-protection infrastructure.
 
@@ -7,7 +7,7 @@ Repository: https://github.com/pygmalion-y/typeface-kit
 ## Install
 
 ```bash
-npm install @pygmalion/typeface-kit fontkit opentype.js
+npm install @pygmalion-y/typeface-kit fontkit opentype.js
 ```
 
 Requires Node `>=22.0.0`. Framework and font-parsing peers (`astro`, `fontkit`, `opentype.js`, `react`, `vue`, `svelte`, `solid-js`) are all optional—install only what your target uses. Astro components require Astro `^6.0.0 || ^7.0.0`. Add the package to Vite's SSR bundle:
@@ -15,7 +15,7 @@ Requires Node `>=22.0.0`. Framework and font-parsing peers (`astro`, `fontkit`, 
 ```ts
 // astro.config.mjs
 import { defineConfig } from 'astro/config';
-import { typefaceKit } from '@pygmalion/typeface-kit/integration';
+import { typefaceKit } from '@pygmalion-y/typeface-kit/integration';
 
 export default defineConfig({
   integrations: [typefaceKit()],
@@ -29,9 +29,9 @@ Use `fromAstroFontData()` to adapt `fontData` from `astro:assets` without duplic
 ```astro
 ---
 import { fontData } from 'astro:assets';
-import { fromAstroFontData } from '@pygmalion/typeface-kit';
-import Specimen from '@pygmalion/typeface-kit/specimen';
-import GlyphsInspector from '@pygmalion/typeface-kit/glyphs';
+import { fromAstroFontData } from '@pygmalion-y/typeface-kit';
+import Specimen from '@pygmalion-y/typeface-kit/specimen';
+import GlyphsInspector from '@pygmalion-y/typeface-kit/glyphs';
 
 const fontSource = fromAstroFontData(fontData['--font-my-typeface'], {
   fontFamily: 'var(--font-my-typeface)',
@@ -66,8 +66,8 @@ When `categories` are omitted on `<GlyphsInspector />`, the kit inspects the fon
 Use `<type-specimen>` and `<glyph-inspector>` directly in Vanilla HTML, React, Vue, Svelte, or Solid with zero Astro runtime:
 
 ```ts
-import '@pygmalion/typeface-kit/styles/all.css'; // or styles/bundle.css for single-request CDN links
-import { defineTypefaceElements } from '@pygmalion/typeface-kit/elements';
+import '@pygmalion-y/typeface-kit/styles/all.css'; // or styles/bundle.css for single-request CDN links
+import { defineTypefaceElements } from '@pygmalion-y/typeface-kit/elements';
 
 defineTypefaceElements();
 ```
@@ -85,13 +85,13 @@ Both elements are **dual-mode**: pre-rendered Astro HTML is enhanced in place (z
 ### Vanilla CDN & Imperative Mount
 
 ```html
-<link rel="stylesheet" href="https://unpkg.com/@pygmalion/typeface-kit/dist/styles/bundle.css" />
-<script type="module" src="https://unpkg.com/@pygmalion/typeface-kit/dist/cdn/typeface-kit.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/@pygmalion-y/typeface-kit/dist/styles/bundle.css" />
+<script type="module" src="https://unpkg.com/@pygmalion-y/typeface-kit/dist/cdn/typeface-kit.js"></script>
 <type-specimen font-family="MyDisplay" text="Typography" mode="phrase"></type-specimen>
 ```
 
 ```ts
-import { mountSpecimen, mountGlyphInspector } from '@pygmalion/typeface-kit/elements';
+import { mountSpecimen, mountGlyphInspector } from '@pygmalion-y/typeface-kit/elements';
 
 const sp = mountSpecimen(document.getElementById('sp')!, {
   fontFamily: 'MyDisplay',
@@ -105,8 +105,8 @@ sp.destroy();
 ### React 18 / 19
 
 ```tsx
-import '@pygmalion/typeface-kit/styles/all.css';
-import { TypefaceSpecimen, GlyphsInspector } from '@pygmalion/typeface-kit/react';
+import '@pygmalion-y/typeface-kit/styles/all.css';
+import { TypefaceSpecimen, GlyphsInspector } from '@pygmalion-y/typeface-kit/react';
 
 export function Showcase() {
   return (
@@ -122,8 +122,8 @@ export function Showcase() {
 
 ```vue
 <script setup lang="ts">
-import '@pygmalion/typeface-kit/styles/all.css';
-import { TypefaceSpecimen, GlyphsInspector } from '@pygmalion/typeface-kit/vue';
+import '@pygmalion-y/typeface-kit/styles/all.css';
+import { TypefaceSpecimen, GlyphsInspector } from '@pygmalion-y/typeface-kit/vue';
 </script>
 <template>
   <TypefaceSpecimen font-family="MyDisplay" text="Hello" @change="console.log" />
@@ -135,8 +135,8 @@ import { TypefaceSpecimen, GlyphsInspector } from '@pygmalion/typeface-kit/vue';
 
 ```svelte
 <script>
-  import '@pygmalion/typeface-kit/styles/all.css';
-  import { typefaceSpecimen, glyphInspector } from '@pygmalion/typeface-kit/svelte';
+  import '@pygmalion-y/typeface-kit/styles/all.css';
+  import { typefaceSpecimen, glyphInspector } from '@pygmalion-y/typeface-kit/svelte';
 </script>
 <type-specimen use:typefaceSpecimen={{ fontFamily: 'MyDisplay', text: 'Hello' }}></type-specimen>
 <glyph-inspector use:glyphInspector={{ fontFamily: 'MyDisplay', fontUrl: '/fonts/MyDisplay.otf', searchable: true }}></glyph-inspector>
@@ -145,8 +145,8 @@ import { TypefaceSpecimen, GlyphsInspector } from '@pygmalion/typeface-kit/vue';
 ### SolidJS
 
 ```tsx
-import '@pygmalion/typeface-kit/styles/all.css';
-import { createSpecimenBinder, createGlyphInspectorBinder } from '@pygmalion/typeface-kit/solid';
+import '@pygmalion-y/typeface-kit/styles/all.css';
+import { createSpecimenBinder, createGlyphInspectorBinder } from '@pygmalion-y/typeface-kit/solid';
 import { createEffect, onCleanup } from 'solid-js';
 
 const sp = createSpecimenBinder(onCleanup);
@@ -158,7 +158,7 @@ const sp = createSpecimenBinder(onCleanup);
 English defaults ship built-in alongside `ZH_CN_SPECIMEN_LABELS` and `ZH_CN_GLYPH_INSPECTOR_LABELS`. Override any label or formatter via `labels`:
 
 ```ts
-import { ZH_CN_GLYPH_INSPECTOR_LABELS } from '@pygmalion/typeface-kit';
+import { ZH_CN_GLYPH_INSPECTOR_LABELS } from '@pygmalion-y/typeface-kit';
 ```
 
 To map kit controls to your own design-system class names, pass `classNames?: KitControlClassNames`.
@@ -176,7 +176,7 @@ Override `--tf-*` tokens (`--tf-bg`, `--tf-ink`, `--tf-accent`, `--tf-font-ui`, 
 For Tailwind v4 shadcn/ui projects, import the optional bridge to inherit your live shadcn CSS variables (`--background`, `--foreground`, `--muted-foreground`, `--primary`, `--accent`, `--border`, `--input`, `--radius`):
 
 ```ts
-import '@pygmalion/typeface-kit/styles/shadcn.css';
+import '@pygmalion-y/typeface-kit/styles/shadcn.css';
 ```
 
 ## Optional WOFF2 Client Decompression
@@ -184,7 +184,7 @@ import '@pygmalion/typeface-kit/styles/shadcn.css';
 In direct mode (`protection={{ enabled: false }}`), `.otf` and `.ttf` files parse out of the box via `opentype.js`. To parse `.woff2` binaries directly in the browser without shipping `.otf` files, register a pluggable decoder once on the client (for example `wawoff2`):
 
 ```ts
-import { registerWoff2Decoder } from '@pygmalion/typeface-kit';
+import { registerWoff2Decoder } from '@pygmalion-y/typeface-kit';
 import wawoff2 from 'wawoff2';
 
 registerWoff2Decoder(async (bytes) => wawoff2.decompress(bytes));
@@ -213,7 +213,7 @@ At build time, `resolveGlyphInspector()` bakes glyph paths and strips raw font U
 Serve one requested `(face, gid, axes)` glyph at a time with `createGlyphOutlineHandler` (runtime-agnostic, zero `node:*` imports):
 
 ```ts
-import { createGlyphOutlineHandler } from '@pygmalion/typeface-kit/protection';
+import { createGlyphOutlineHandler } from '@pygmalion-y/typeface-kit/protection';
 
 export const handleOutline = createGlyphOutlineHandler({
   allowedFaces: ['roman', 'italic'],
@@ -233,7 +233,7 @@ export const handleOutline = createGlyphOutlineHandler({
 - `signProtectedUrl` / `verifyProtectedUrl`: Web Crypto HMAC-SHA256 query-token signing with expiry and scope binding.
 - `createFontEdgeGuard` / `createAstroFontMiddleware`: checks `Sec-Fetch-Site`, `Origin`/`Referer`, `Sec-Fetch-Dest: font`, optional HMAC tokens, and sets `Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex, noarchive`, `X-Content-Type-Options: nosniff`, and `Vary: Origin, Sec-Fetch-Site`.
 - `createFontProtectionVitePlugin`: replaces blocked draft/master font asset modules at build time and can delete matching emitted assets from `dist/_astro/`.
-- `prepareShowcaseFont` (`@pygmalion/typeface-kit/node`): SHA-256 cached build step for subsetting/watermarking showcase fonts outside `public/`.
+- `prepareShowcaseFont` (`@pygmalion-y/typeface-kit/node`): SHA-256 cached build step for subsetting/watermarking showcase fonts outside `public/`.
 
 ## Astro 7.1+ CSP Compatibility
 
@@ -241,7 +241,7 @@ Use `buildAstroCspConfig()` to allow inline `style="..."` attributes emitted by 
 
 ```ts
 import { defineConfig } from 'astro/config';
-import { buildAstroCspConfig } from '@pygmalion/typeface-kit/protection';
+import { buildAstroCspConfig } from '@pygmalion-y/typeface-kit/protection';
 
 export default defineConfig({
   security: {

@@ -4,8 +4,8 @@
  *
  * Example:
  * ```tsx
- * import '@pygmalion/typeface-kit/styles/all.css';
- * import { createSpecimenBinder, createGlyphInspectorBinder } from '@pygmalion/typeface-kit/solid';
+ * import '@pygmalion-y/typeface-kit/styles/all.css';
+ * import { createSpecimenBinder, createGlyphInspectorBinder } from '@pygmalion-y/typeface-kit/solid';
  * import { createEffect, onCleanup } from 'solid-js';
  *
  * const sp = createSpecimenBinder(onCleanup);

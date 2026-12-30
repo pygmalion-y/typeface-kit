@@ -21,7 +21,7 @@ function walkFiles(dir: string): string[] {
 
 const ALL_SOURCE_FILES = walkFiles(KIT_SRC);
 
-describe('@pygmalion/typeface-kit package boundaries', () => {
+describe('@pygmalion-y/typeface-kit package boundaries', () => {
   it('contains no host path aliases', () => {
     const aliasRe = /@(i18n|data|components|lib|scripts|styles|assets|views|layouts)\//u;
     const hits = ALL_SOURCE_FILES.filter((file) => aliasRe.test(readFileSync(file, 'utf8'))).map((f) =>

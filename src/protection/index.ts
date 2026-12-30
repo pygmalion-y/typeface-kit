@@ -1,5 +1,5 @@
 /**
- * Runtime-agnostic protection & CSP entrypoint for `@pygmalion/typeface-kit`.
+ * Runtime-agnostic protection & CSP entrypoint for `@pygmalion-y/typeface-kit`.
  * Safe for Cloudflare Workers, Astro Middleware, SSR API routes, and Vite configs.
  */
 export * from './signing';

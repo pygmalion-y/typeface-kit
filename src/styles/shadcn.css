@@ -1,5 +1,5 @@
 /* Optional Tailwind v4 shadcn/ui theme bridge.
-   Import after @pygmalion/typeface-kit styles (or anywhere before host @layer features).
+   Import after @pygmalion-y/typeface-kit styles (or anywhere before host @layer features).
    For Tailwind v3 shadcn/ui setups that store bare HSL channels, wrap them in hsl(var(...)). */
 @layer typeface-kit.base {
   :root {
