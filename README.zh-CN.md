@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./screenshots/social-preview.png" alt="@pygmalion-y/typeface-kit — 交互式字体样本与贝塞尔字形检视器" width="100%" />
+<img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/social-preview.png" alt="@pygmalion-y/typeface-kit — 交互式字体样本与贝塞尔字形检视器" width="100%" />
 
 # `@pygmalion-y/typeface-kit`
 
@@ -27,7 +27,7 @@
 ## 效果演示
 
 <p align="center">
-  <img src="./screenshots/glyph-inspector-demo.webp" alt="字形检视器演示：展示 Hibana Regular 真实贝塞尔轮廓、控制柄、节点与字体度量线" width="100%" />
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="字形检视器演示：展示 Hibana Regular 真实贝塞尔轮廓、控制柄、节点与字体度量线" width="100%" />
 </p>
 
 > **线上实际案例：** 已在 [pygmalion.xyz](https://pygmalion.xyz/zh/typefaces/hibana) 上线，用于驱动交互式字体样本展示与字形轮廓检视。

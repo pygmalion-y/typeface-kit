@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./screenshots/social-preview.png" alt="@pygmalion-y/typeface-kit — Interactive typeface specimens and Bézier glyph inspectors" width="100%" />
+<img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/social-preview.png" alt="@pygmalion-y/typeface-kit — Interactive typeface specimens and Bézier glyph inspectors" width="100%" />
 
 # `@pygmalion-y/typeface-kit`
 
@@ -27,7 +27,7 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
 ## See It in Action
 
 <p align="center">
-  <img src="./screenshots/glyph-inspector-demo.webp" alt="Interactive Glyph Inspector cycling through Bézier outlines, control handles, and font metrics in Hibana Regular" width="100%" />
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="Interactive Glyph Inspector cycling through Bézier outlines, control handles, and font metrics in Hibana Regular" width="100%" />
 </p>
 
 > **Live production showcase:** Used on [pygmalion.xyz](https://pygmalion.xyz/typefaces/hibana) to power interactive typeface specimens and glyph inspection.
