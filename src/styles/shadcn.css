@@ -1,0 +1,22 @@
+/* Optional Tailwind v4 shadcn/ui theme bridge.
+   Import after @pygmalion/typeface-kit styles (or anywhere before host @layer features).
+   For Tailwind v3 shadcn/ui setups that store bare HSL channels, wrap them in hsl(var(...)). */
+@layer typeface-kit.base {
+  :root {
+    --tf-bg: var(--background, #ffffff);
+    --tf-ink: var(--foreground, #27272a);
+    --tf-ink-60: var(--muted-foreground, #71717a);
+    --tf-ink-30: color-mix(in srgb, var(--muted-foreground, #71717a) 62%, transparent);
+    --tf-inkslab: var(--foreground, #09090b);
+    --tf-accent: var(--primary, #18181b);
+    --tf-accent-soft: var(--accent, #f4f4f5);
+    --tf-border-15: var(--border, #e4e4e7);
+    --tf-border-40: var(--border, #e4e4e7);
+    --tf-border-50: var(--input, #d4d4d8);
+    --tf-border-soft: var(--border, #e4e4e7);
+    --tf-control-radius: calc(var(--radius, 0.5rem) - 2px);
+    --tf-radius-pill: calc(var(--radius, 0.5rem) - 2px);
+    --tf-radius-panel: var(--radius, 0.5rem);
+    --tf-radius-option: calc(var(--radius, 0.5rem) - 4px);
+  }
+}

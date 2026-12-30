@@ -1,0 +1,129 @@
+@layer typeface-kit.components {
+  .tf-specimen-stack {
+    --tf-specimen-font-family: var(--tf-font-ui);
+    width: 100%;
+    max-width: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(1.8rem, 3vw, 2.75rem);
+  }
+
+  .tf-specimen-block {
+    display: block;
+    container-type: inline-size;
+    width: 100%;
+    max-width: none;
+    overflow-x: visible;
+    isolation: isolate;
+  }
+
+  .tf-specimen-block:has(.tf-dropdown-trigger[aria-expanded='true']) {
+    position: relative;
+    z-index: 50;
+  }
+
+  .tf-specimen-block[data-inverted='true'] {
+    background-color: var(--tf-inkslab);
+    color: var(--tf-bg);
+    padding: clamp(0.9rem, 1.8vw, 1.35rem);
+    border-radius: var(--tf-radius-option);
+    --tf-specimen-editor-ink: var(--tf-bg);
+    --tf-specimen-caret: var(--tf-bg);
+  }
+
+  .tf-specimen-block .tf-specimen-editor {
+    position: relative;
+    z-index: 1;
+    margin-top: clamp(0.35rem, 0.8vw, 0.55rem);
+  }
+
+  @media (max-width: 767px) {
+    .tf-specimen-block[data-hide-mobile='true'] {
+      display: none;
+    }
+  }
+
+  .tf-specimen-stack .tf-specimen-editor {
+    font-family: var(--tf-specimen-font-family, var(--tf-font-ui));
+    color: var(--tf-specimen-editor-ink, inherit);
+    width: 100%;
+    min-height: 1em;
+    border-bottom: none;
+    caret-color: var(--tf-specimen-caret, var(--tf-accent));
+    cursor: text;
+    box-sizing: border-box;
+    overflow-x: visible;
+    overflow-y: visible;
+    padding-inline: var(--tf-editor-ink-padding, 0);
+    column-gap: 20px;
+    font-size: calc(var(--tf-editor-font-size, 2.8vw) * var(--tf-editor-fit-scale, 1));
+    line-height: var(--tf-editor-line-height, 1.3);
+    letter-spacing: var(--tf-editor-letter-spacing, -0.01em);
+    text-align: var(--tf-editor-text-align, left);
+    column-count: auto;
+    font-weight: var(--tf-editor-font-weight, 400);
+    font-style: var(--tf-editor-font-style, normal);
+    font-feature-settings: var(--tf-editor-font-feature-settings, normal);
+    font-variation-settings: var(--tf-editor-font-variation-settings, normal);
+    writing-mode: var(--tf-editor-writing-mode, horizontal-tb);
+  }
+
+  .tf-specimen-stack .tf-specimen-editor[data-writing-mode='vertical-rl'] {
+    min-height: 12rem;
+    max-height: 36rem;
+    overflow-x: auto;
+    padding-block: 0.75rem;
+  }
+
+  @media (max-width: 833px) {
+    .tf-specimen-stack .tf-specimen-editor {
+      padding-top: 10px;
+      padding-bottom: 10px;
+      font-size: calc(
+        var(--tf-editor-font-size-mobile, var(--tf-editor-font-size, 8vw)) * var(--tf-editor-fit-scale, 1)
+      );
+    }
+  }
+
+  .tf-specimen-stack .tf-specimen-editor[data-cols='2'] {
+    column-count: 2;
+  }
+
+  .tf-specimen-stack .tf-specimen-editor[data-cols='3'] {
+    column-count: 3;
+  }
+
+  .tf-specimen-stack .tf-specimen-editor[data-prefit='true'] {
+    font-size: calc(var(--tf-editor-prefit-size) * var(--tf-editor-fit-scale, 1));
+  }
+
+  .tf-specimen-stack .tf-specimen-editor:focus {
+    outline: none;
+    caret-color: var(--tf-specimen-caret, var(--tf-accent));
+  }
+
+  .tf-specimen-stack .tf-specimen-editor--static {
+    padding-bottom: 1.2rem;
+  }
+
+  .tf-specimen-stack .tf-specimen-editor:is([data-mode='phrase'], [data-mode='paragraph']) {
+    overflow-wrap: break-word;
+  }
+
+  @supports (text-box: trim-both cap alphabetic) and (padding-top: 1cap) {
+    .tf-specimen-stack[data-text-trim] .tf-specimen-editor[data-cols='1'] {
+      --tf-trim-gap: calc((var(--tf-editor-line-height, 1.3) * 1em - 1cap) / 2);
+      text-box: trim-both cap alphabetic;
+      padding-top: max(0px, var(--tf-trim-gap));
+      padding-bottom: calc(max(0px, var(--tf-trim-gap)) + 1.2rem);
+    }
+
+    @media (max-width: 833px) {
+      .tf-specimen-stack[data-text-trim] .tf-specimen-editor[data-cols='1'] {
+        padding-top: calc(10px + max(0px, var(--tf-trim-gap)));
+      }
+    }
+  }
+}

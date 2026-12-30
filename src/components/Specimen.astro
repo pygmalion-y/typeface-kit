@@ -1,0 +1,252 @@
+---
+/**
+ * Standalone interactive typeface specimen stack (`<type-specimen>`).
+ * Accepts an explicit `TypefaceFontSource` (or `fontFamily` + optional disk files),
+ * auto-derives OpenType features, `locl` language pills, and `fvar` axes via `fontkit` at build time,
+ * and pre-fits word-mode blocks with zero layout shift.
+ */
+import '../styles/tokens.css';
+import '../styles/ui-controls.css';
+import '../styles/toolbar.css';
+import '../styles/specimen-base.css';
+import '../styles/specimen-toolbar.css';
+import '../styles/specimen-opentype-panel.css';
+import KitDropdownOption from './ui/KitDropdownOption.astro';
+import KitIconSprite from './ui/KitIconSprite.astro';
+import { KIT_SPECIMEN_ICON_NAMES } from './ui/kit-icons';
+import SpecimenBlock from './SpecimenBlock.astro';
+import { getOpenTypeFeatureMeta } from '../data/opentype-features';
+import { resolveSpecimen, type SpecimenInput } from '../lib/specimen-config';
+import type { SpecimenToolbarOptions } from '../lib/specimen-schema';
+import { inspectFontCapabilities, type SpecimenLoclLanguage } from '../node/font-capabilities';
+import { readFontFeatureUiNames, resolveFeatureOptionLabel } from '../node/opentype-feature-names';
+import { measureWordWidthEm, prefitFontSizeCss } from '../node/word-width';
+import type { KitControlClassNames } from '../types/class-names';
+import { primaryDiskPath, type TypefaceFontSource } from '../types/font-source';
+import { mergeSpecimenLabels, type SpecimenLabels } from '../types/labels';
+
+interface Props {
+  section: SpecimenInput;
+  fontSource?: TypefaceFontSource;
+  fontFamily?: string;
+  idPrefix?: string;
+  locale?: string;
+  labels?: Partial<SpecimenLabels>;
+  toolbar?: SpecimenToolbarOptions;
+  loclLanguages?: readonly SpecimenLoclLanguage[];
+  formatWeight?: (label: string) => string;
+  formatOpenTypeGroup?: (label: string, explicitZh?: string) => string;
+  formatOpenTypeFeature?: (tag: string, fallbackLabel: string, explicitZh?: string) => string;
+  classNames?: KitControlClassNames;
+  class?: string;
+}
+
+const {
+  section,
+  fontSource,
+  fontFamily: fontFamilyProp,
+  idPrefix = 'tf-sp',
+  locale = 'en',
+  labels: labelsProp,
+  toolbar: toolbarProp,
+  loclLanguages: loclLanguagesProp,
+  formatWeight,
+  formatOpenTypeGroup,
+  formatOpenTypeFeature,
+  classNames,
+  class: className,
+} = Astro.props;
+
+const labels = mergeSpecimenLabels(labelsProp);
+const mergedToolbar: SpecimenToolbarOptions = { ...section.toolbar, ...toolbarProp };
+const fontFamily = fontSource?.fontFamily ?? fontFamilyProp ?? 'var(--tf-font-ui)';
+const isZhLocale = locale.toLowerCase().startsWith('zh');
+
+const normalDisk = primaryDiskPath(fontSource);
+const italicDisk = fontSource?.faces.find((f) => f.style === 'italic' && f.diskPath)?.diskPath;
+const diskList = [normalDisk, italicDisk].filter((p): p is string => Boolean(p));
+const caps = diskList.length > 0 ? inspectFontCapabilities(diskList) : null;
+const availableAxes = fontSource?.axes?.length ? fontSource.axes : caps?.variationAxes;
+const loclLanguages = loclLanguagesProp ?? caps?.loclLanguages ?? [];
+
+const { blocks, weightSets: rawWeightSets, featureGroups, axes } = resolveSpecimen(section, {
+  defaultFeatureGroups: caps?.featureGroups ?? undefined,
+  availableAxes,
+});
+
+const localizeOptions = (opts: (typeof rawWeightSets)[number]['options']) =>
+  opts.map((option) => ({ ...option, label: formatWeight ? formatWeight(option.label) : option.label }));
+const weightSets = rawWeightSets.map((ws) => ({
+  ...ws,
+  options: localizeOptions(ws.options),
+  romanOptions: localizeOptions(ws.romanOptions),
+  italicOptions: localizeOptions(ws.italicOptions),
+}));
+
+const fontUiNames = normalDisk ? readFontFeatureUiNames(normalDisk) : {};
+const prefits = blocks.map((block) => {
+  if (!normalDisk || !block.fit.enabled || block.columns !== 1 || block.letterSpacingEm === null) return null;
+  const file = block.fontStyle === 'italic' ? italicDisk : normalDisk;
+  if (!file) return null;
+  const em = measureWordWidthEm({
+    file,
+    text: block.text,
+    weight: Number(block.fontWeight) || 400,
+    variation: Object.keys(block.axisValues).length > 0 ? block.axisValues : undefined,
+    features: block.featureTags,
+    letterSpacingEm: block.letterSpacingEm,
+    lang: block.lang,
+  });
+  return em === null ? null : { em, css: prefitFontSizeCss(em, block.fit) };
+});
+---
+<slot name="header" />
+<div
+  class:list={['tf-specimen-stack', 'typeface-specimen-stack', className]}
+  data-text-trim={section.textTrim ? 'true' : undefined}
+  data-nosnippet
+  style={{ '--tf-specimen-font-family': fontFamily }}
+>
+  <KitIconSprite names={KIT_SPECIMEN_ICON_NAMES} />
+  {blocks.map((block) => (
+    <SpecimenBlock
+      block={block}
+      idBase={`${idPrefix}-b${block.index}`}
+      position={block.index + 1}
+      total={blocks.length}
+      weightSet={weightSets[block.weightSet]!}
+      axes={axes}
+      toolbar={mergedToolbar}
+      prefit={prefits[block.index]}
+      labels={labels}
+      locale={locale}
+      formatWeight={formatWeight}
+      classNames={classNames}
+    />
+  ))}
+  <template data-ot-template>
+    <div class="tf-opentype-panel__header opentype-panel__header">
+      <span class="tf-opentype-panel__heading opentype-panel__heading">{labels.openTypeAria}</span>
+      <div class="tf-opentype-panel__actions opentype-panel__actions">
+        <button class="tf-opentype-panel__action opentype-panel__action" data-ot-action="reset" type="button" disabled>
+          {labels.openTypeReset}
+        </button>
+        <button class="tf-opentype-panel__action opentype-panel__action" data-ot-action="clear" type="button">
+          {labels.openTypeClear}
+        </button>
+      </div>
+    </div>
+    {loclLanguages.length > 0 ? (
+      <div class="tf-opentype-lang-bar opentype-lang-bar" role="group" aria-label={labels.languageLabel}>
+        <span class="tf-opentype-lang-bar__label opentype-lang-bar__label">{labels.languageLabel}</span>
+        <div class="tf-opentype-lang-bar__chips opentype-lang-bar__chips">
+          <button class="tf-opentype-lang-chip opentype-lang-chip" data-ot-lang="" type="button" aria-pressed="true">
+            {labels.languageAuto}
+          </button>
+          {loclLanguages.map((entry) => {
+            const name = isZhLocale ? entry.labelZh : entry.labelEn;
+            return (
+              <button
+                class="tf-opentype-lang-chip opentype-lang-chip"
+                data-ot-lang={entry.lang}
+                type="button"
+                title={name}
+                aria-label={name}
+                aria-pressed="false"
+              >
+                {entry.code}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null}
+    <div class="tf-opentype-groups opentype-groups">
+      {featureGroups.map((group) => (
+        <div class="tf-opentype-group opentype-group">
+          <p class="tf-opentype-group-title opentype-group-title">
+            {formatOpenTypeGroup ? formatOpenTypeGroup(group.label, group.labelZh) : group.label}
+          </p>
+          <ul class="tf-opentype-group-list opentype-group-list">
+            {group.options.map((feature) => {
+              const tag = feature.tag.trim().toLowerCase();
+              const meta = getOpenTypeFeatureMeta(tag);
+              const resolvedEnLabel = resolveFeatureOptionLabel({ tag, label: feature.label }, fontUiNames);
+              const displayLabel = formatOpenTypeFeature
+                ? formatOpenTypeFeature(tag, resolvedEnLabel, feature.labelZh)
+                : resolvedEnLabel;
+              const previewSample = feature.previewSample ?? meta?.previewSample;
+              return (
+                <li>
+                  <button
+                    class:list={['tf-select-option', 'tf-dropdown-row', 'tf-opentype-option', 'opentype-option', classNames?.dropdownOption]}
+                    data-feature={tag}
+                    data-exclusive-group={meta?.exclusiveGroup}
+                    data-default-on={meta?.defaultOn ? 'true' : undefined}
+                    type="button"
+                    aria-pressed="false"
+                  >
+                    <code class="tf-opentype-option__tag opentype-option__tag">{tag}</code>
+                    <span class="tf-opentype-option__label opentype-option__label">{displayLabel}</span>
+                    {previewSample ? (
+                      <span
+                        class="tf-opentype-option__preview opentype-option__preview"
+                        aria-hidden="true"
+                        style={`font-feature-settings: "${tag}" 1`}
+                      >
+                        {previewSample}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </template>
+  {weightSets.map((ws, index) =>
+    ws.options.length > 1 ? (
+      <template data-weight-set={String(index)}>
+        {ws.hasPairedStyles ? (
+          <div class:list={['tf-dropdown-columns', classNames?.dropdownColumns]}>
+            <div class:list={['tf-dropdown-group', classNames?.dropdownGroup]} role="group" aria-label={labels.styleRoman}>
+              <span class:list={['tf-dropdown-group__title', classNames?.dropdownGroupTitle]} aria-hidden="true">
+                {labels.styleRoman}
+              </span>
+              {ws.romanOptions.map((option) => (
+                <KitDropdownOption value={option.value} class={classNames?.dropdownOption}>
+                  {option.label}
+                </KitDropdownOption>
+              ))}
+            </div>
+            <div class:list={['tf-dropdown-group', classNames?.dropdownGroup]} role="group" aria-label={labels.styleItalic}>
+              <span class:list={['tf-dropdown-group__title', classNames?.dropdownGroupTitle]} aria-hidden="true">
+                {labels.styleItalic}
+              </span>
+              {ws.italicOptions.map((option) => (
+                <KitDropdownOption
+                  value={option.value}
+                  class:list={['tf-dropdown-option--italic', classNames?.dropdownOption, classNames?.dropdownOptionItalic]}
+                  data-style="italic"
+                >
+                  {option.label}
+                </KitDropdownOption>
+              ))}
+            </div>
+          </div>
+        ) : (
+          ws.options.map((option) => (
+            <KitDropdownOption value={option.value} class={classNames?.dropdownOption}>
+              {option.label}
+            </KitDropdownOption>
+          ))
+        )}
+      </template>
+    ) : null,
+  )}
+</div>
+<script>
+  import '../scripts/specimen/element';
+</script>

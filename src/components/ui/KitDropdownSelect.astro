@@ -1,0 +1,109 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import KitDropdownRoot from './KitDropdownRoot.astro';
+import KitDropdownTrigger from './KitDropdownTrigger.astro';
+import KitDropdownPanel from './KitDropdownPanel.astro';
+import KitDropdownOption from './KitDropdownOption.astro';
+
+interface Option {
+  label: string;
+  value: string;
+}
+
+interface OptionGroup {
+  label: string;
+  options: Option[];
+  optionClass?: string;
+  dataStyle?: string;
+}
+
+interface Props extends HTMLAttributes<'div'> {
+  id: string;
+  options: Option[];
+  groups?: OptionGroup[];
+  selected?: string;
+  selectPurpose?: string;
+  ariaSeparator?: string;
+  triggerClass?: string;
+  panelClass?: string;
+  optionClass?: string;
+  groupClass?: string;
+  groupColumnsClass?: string;
+  groupTitleClass?: string;
+  class?: string;
+}
+
+const {
+  id,
+  options,
+  groups,
+  selected,
+  selectPurpose,
+  ariaSeparator = ': ',
+  triggerClass,
+  panelClass,
+  optionClass,
+  groupClass,
+  groupColumnsClass,
+  groupTitleClass,
+  class: className,
+  ...rest
+} = Astro.props;
+
+const hasPairedGroups = Boolean(groups && groups.length >= 2);
+const allOptions = hasPairedGroups && groups ? groups.flatMap((g) => g.options) : options;
+const selectedValue = selected ?? allOptions[0]?.value;
+const selectedOption = allOptions.find((o) => o.value === selectedValue) ?? allOptions[0];
+const listboxId = `${id}-listbox`;
+const triggerId = `${id}-trigger`;
+const initialAriaLabel =
+  selectPurpose && selectedOption?.label ? `${selectPurpose}${ariaSeparator}${selectedOption.label}` : undefined;
+---
+<KitDropdownRoot id={id} selectPurpose={selectPurpose} class={className} {...rest}>
+  <KitDropdownTrigger
+    id={triggerId}
+    controls={listboxId}
+    value={selectedOption?.label ?? ''}
+    ariaLabel={initialAriaLabel}
+    class={triggerClass}
+  />
+  <KitDropdownPanel id={listboxId} labelledBy={triggerId} class={panelClass}>
+    {hasPairedGroups && groups ? (
+      <div class:list={['tf-dropdown-columns', groupColumnsClass]}>
+        {groups.map((group) => (
+          <div class:list={['tf-dropdown-group', groupClass]} role="group" aria-label={group.label}>
+            <span class:list={['tf-dropdown-group__title', groupTitleClass]} aria-hidden="true">
+              {group.label}
+            </span>
+            {group.options.map((opt) => (
+              <KitDropdownOption
+                value={opt.value}
+                selected={opt.value === selectedOption?.value}
+                class:list={[optionClass, group.optionClass]}
+                data-style={group.dataStyle}
+              >
+                {opt.label}
+              </KitDropdownOption>
+            ))}
+          </div>
+        ))}
+      </div>
+    ) : (
+      options.map((opt) => (
+        <KitDropdownOption
+          value={opt.value}
+          selected={opt.value === selectedOption?.value}
+          class={optionClass}
+        >
+          {opt.label}
+        </KitDropdownOption>
+      ))
+    )}
+  </KitDropdownPanel>
+</KitDropdownRoot>
+
+<script>
+  import { mountKitDropdownSelects } from '../../scripts/ui/select';
+
+  mountKitDropdownSelects();
+</script>

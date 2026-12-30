@@ -1,0 +1,1045 @@
+/**
+ * Controller for one `<glyph-inspector>` custom element.
+ * Supports three outline transports:
+ * - `direct` (protection OFF): lazy-imports `opentype.js` via `createDirectFontTransport`.
+ * - `prebaked-json` (protection ON, static): reads embedded/fetched outline JSON (zero font binary).
+ * - `endpoint` (protection ON, dynamic): fetches single-glyph outlines from Worker/SSR endpoint.
+ */
+import { parseVariableFontStyleToken } from '../../lib/font-weight-token';
+import { computeGlyphSvgBox, opentypeCommandsToSvgD } from '../../lib/glyph-svg-path';
+import { formatGlyphMeta, unicodeTagText } from '../../lib/unicode-tag';
+import { DEFAULT_GLYPH_INSPECTOR_LABELS, formatTemplate } from '../../types/labels';
+import { emitKitEvent } from '../../types/events';
+import { initKitSelect } from '../ui/select';
+import type { PrebakedGlyphOutlinesPayload, ProtectionMode } from '../../types/protection';
+import { bindVariableAxisControls, readPickerOptions } from './axis-controls';
+import { clearMetricLabels, ensureMetricLabelCache, updateMetricLabels } from './canvas-draw';
+import { GLYPH_INSPECTOR_MOBILE_MQ, GLYPH_INSPECTOR_STACKED_MQ } from './constants';
+import {
+  createDirectFontTransport,
+  createEndpointOutlineTransport,
+  createPrebakedJsonTransport,
+  type GlyphDrawable,
+  type GlyphOutlineTransport,
+} from './glyph-source';
+import { isGridNavKey, nextGridPosition } from './grid-nav';
+import { renderGlyphCanvas, type FontMetrics } from './renderer';
+import { attachGlyphInspectorMobileScrollFades } from './scroll-fades';
+import {
+  getInspectorGrids,
+  initialGlyphSelection,
+  parseGlyphVariants,
+  readGlyphSelection,
+  type GlyphSelection,
+} from './selection';
+import type { MetricLabelEntry, VariableFontConfig, VariableOtFont } from './types';
+
+const COPY_FEEDBACK_MS = 1200;
+
+interface InspectorRuntimeLabels {
+  loading: string;
+  loadError: string;
+  copied: string;
+  variantJumpAction: string;
+  canvasAriaTemplate: string;
+  metrics: {
+    ascender: string;
+    capHeight: string;
+    xHeight: string;
+    baseline: string;
+    descender: string;
+  };
+}
+
+function parseJsonObject<T>(raw: string | undefined | null): T | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseVariableConfigAttr(raw: string | undefined): VariableFontConfig | null {
+  const parsed = parseJsonObject<Partial<VariableFontConfig>>(raw);
+  if (
+    !parsed ||
+    typeof parsed.axis !== 'string' ||
+    typeof parsed.min !== 'number' ||
+    typeof parsed.max !== 'number' ||
+    typeof parsed.default !== 'number' ||
+    typeof parsed.step !== 'number'
+  ) {
+    return null;
+  }
+  return {
+    ...(typeof parsed.url === 'string' ? { url: parsed.url } : {}),
+    ...(typeof parsed.italicUrl === 'string' ? { italicUrl: parsed.italicUrl } : {}),
+    ...(typeof parsed.faceId === 'string' ? { faceId: parsed.faceId } : {}),
+    ...(typeof parsed.italicFaceId === 'string' ? { italicFaceId: parsed.italicFaceId } : {}),
+    axis: parsed.axis,
+    min: parsed.min,
+    max: parsed.max,
+    default: parsed.default,
+    step: parsed.step,
+    dragStep: typeof parsed.dragStep === 'number' && parsed.dragStep > 0 ? parsed.dragStep : 1,
+    label: typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label : parsed.axis.toUpperCase(),
+    ...(Array.isArray(parsed.axes) ? { axes: parsed.axes } : {}),
+  };
+}
+
+function readRuntimeLabels(root: HTMLElement): InspectorRuntimeLabels {
+  const json = parseJsonObject<Partial<InspectorRuntimeLabels>>(root.dataset.labels);
+  const d = DEFAULT_GLYPH_INSPECTOR_LABELS;
+  return {
+    loading: json?.loading || root.dataset.labelLoading || d.loading,
+    loadError: json?.loadError || root.dataset.labelLoadError || d.loadError,
+    copied: json?.copied || root.dataset.labelCopied || d.copied,
+    variantJumpAction: json?.variantJumpAction || root.dataset.labelVariantJumpAction || d.variantJumpAction,
+    canvasAriaTemplate: json?.canvasAriaTemplate || d.canvasAriaTemplate,
+    metrics: {
+      ascender: json?.metrics?.ascender || d.metrics.ascender,
+      capHeight: json?.metrics?.capHeight || d.metrics.capHeight,
+      xHeight: json?.metrics?.xHeight || d.metrics.xHeight,
+      baseline: json?.metrics?.baseline || d.metrics.baseline,
+      descender: json?.metrics?.descender || d.metrics.descender,
+    },
+  };
+}
+
+export function bindGlyphInspector(root: HTMLElement): () => void {
+  const doc = root.ownerDocument;
+  const prefix = root.dataset.prefix?.trim() ?? '';
+  const escapedPrefix = prefix ? (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(prefix) : prefix) : '';
+  const queryRoleOrId = <T extends Element>(roleName: string, idSuffix: string): T | null =>
+    root.querySelector<T>(`[data-role="${roleName}"]`) ??
+    (escapedPrefix ? root.querySelector<T>(`#${escapedPrefix}-${idSuffix}`) : null);
+
+  const protectionMode = (root.dataset.protectionMode as ProtectionMode | undefined) ?? 'direct';
+  const fallbackFontUrl = root.dataset.fontUrl ?? '';
+  const fontSourcesMap = parseJsonObject<Record<string, string>>(root.dataset.glyphFontSources);
+  const variableFontConfig = parseVariableConfigAttr(root.dataset.glyphVariableFont);
+
+  const ac = new AbortController();
+  const { signal } = ac;
+
+  const sidebar = root.querySelector<HTMLElement>('.tf-gi-sidebar');
+  const canvas = queryRoleOrId<HTMLCanvasElement>('canvas', 'glyph-canvas');
+  const weightEl = queryRoleOrId<HTMLElement>('weight-select', 'gi-weight');
+  const outlineBtn = queryRoleOrId<HTMLButtonElement>('outline-toggle', 'outline');
+  const axisSlider = queryRoleOrId<HTMLInputElement>('axis-slider', 'axis-slider');
+  const axisValueEl = queryRoleOrId<HTMLElement>('axis-value', 'axis-value');
+  const axisVariantBtn = queryRoleOrId<HTMLButtonElement>('axis-variant', 'axis-variant');
+  const axisBreakpointsEl = queryRoleOrId<HTMLElement>('axis-breakpoints', 'axis-breakpoints');
+  const extraAxisSliders = Array.from(root.querySelectorAll<HTMLInputElement>('[data-glyph-axis-slider]')).filter(
+    (el) => el !== axisSlider,
+  );
+  const unicodeTagEl = queryRoleOrId<HTMLElement>('unicode-tag', 'inspector-unicode');
+  const metaDetailEl = queryRoleOrId<HTMLElement>('meta-detail', 'inspector-meta');
+  const copyStatusEl = queryRoleOrId<HTMLElement>('copy-status', 'copy-status');
+  const statusEl = queryRoleOrId<HTMLElement>('canvas-status', 'canvas-status');
+  const statusTextEl = statusEl?.querySelector<HTMLElement>('.tf-gi-status__text') ?? null;
+  const statusRetryBtn = statusEl?.querySelector<HTMLButtonElement>('.tf-gi-status__retry') ?? null;
+  const canvasDescEl = queryRoleOrId<HTMLElement>('canvas-desc', 'canvas-desc');
+  const panelEl = root.querySelector<HTMLElement>('.tf-gi-panel');
+  const searchInput = root.querySelector<HTMLInputElement>('[data-glyph-search]');
+  const emptyEl = root.querySelector<HTMLElement>('[data-glyph-empty]');
+  const disposeWeightSelect = weightEl && weightEl.dataset.ssInit !== '1' ? initKitSelect(weightEl) : null;
+
+  const disposeAllEarly = () => {
+    disposeWeightSelect?.();
+    ac.abort();
+  };
+  if (!sidebar || !canvas) return disposeAllEarly;
+  const sidebarEl: HTMLElement = sidebar;
+  const canvasEl: HTMLCanvasElement = canvas;
+  const ctx = canvasEl.getContext('2d');
+  if (!ctx) return disposeAllEarly;
+  const ctx2: CanvasRenderingContext2D = ctx;
+
+  const labels = readRuntimeLabels(root);
+  const metricDisplayMap: Record<string, string> = {
+    Ascender: labels.metrics.ascender,
+    'Cap height': labels.metrics.capHeight,
+    'X-height': labels.metrics.xHeight,
+    Baseline: labels.metrics.baseline,
+    Descender: labels.metrics.descender,
+  };
+
+  let transport: GlyphOutlineTransport;
+  if (protectionMode === 'prebaked-json') {
+    const inlineScript = root.querySelector<HTMLScriptElement>('script[data-glyph-prebaked]');
+    const inlinePayload = parseJsonObject<PrebakedGlyphOutlinesPayload>(inlineScript?.textContent);
+    transport = createPrebakedJsonTransport({
+      inlinePayload,
+      remoteUrl: root.dataset.glyphPrebakedUrl,
+    });
+  } else if (protectionMode === 'endpoint') {
+    const endpointUrl = root.dataset.outlineEndpoint ?? '';
+    if (!endpointUrl) return disposeAllEarly;
+    transport = createEndpointOutlineTransport({
+      endpointUrl,
+      token: root.dataset.outlineToken,
+      variable: variableFontConfig,
+    });
+  } else {
+    transport = createDirectFontTransport(variableFontConfig);
+  }
+  const hasDirectBinary =
+    Boolean(fallbackFontUrl) ||
+    Boolean(fontSourcesMap && Object.keys(fontSourcesMap).length > 0) ||
+    Boolean(variableFontConfig?.url);
+
+  let copyTimer = 0;
+  let lastMetaText = '';
+  let lastDescText = '';
+  let loadGeneration = 0;
+  let outlineFetchGen = 0;
+  let activeFaceKey = '';
+  let activeFaceIndex: 0 | 1 = 0;
+  let hasRenderedFont = false;
+  let cachedFontMetrics: FontMetrics | null = null;
+  let lastMetricFont: FontMetrics | null = null;
+  let lastMetricHeight = -1;
+  let lastMetricAscY = Number.NaN;
+  let lastMetricDescY = Number.NaN;
+
+  let cachedBgColor = '#ffffff';
+  let cachedBodyColor = '#1f2328';
+  let cachedCornerNodeColor = '#2563eb';
+  let cachedSmoothNodeColor = '#16a34a';
+  let cachedHandleColor = '#6b7280';
+  let cachedSerifFamily = 'serif';
+
+  function refreshComputedInspectorTheme(): boolean {
+    const cs = getComputedStyle(root);
+    const bg = cs.getPropertyValue('--tf-bg').trim() || cs.backgroundColor || '#ffffff';
+    const body = cs.getPropertyValue('--tf-ink').trim() || cs.color || '#1f2328';
+    const corner = cs.getPropertyValue('--tf-node-corner').trim() || '#2563eb';
+    const smooth = cs.getPropertyValue('--tf-node-smooth').trim() || '#16a34a';
+    const handle = cs.getPropertyValue('--tf-node-handle').trim() || '#6b7280';
+    const serif = cs.getPropertyValue('--tf-font-ui').trim() || cs.fontFamily || 'serif';
+    const changed =
+      bg !== cachedBgColor ||
+      body !== cachedBodyColor ||
+      corner !== cachedCornerNodeColor ||
+      smooth !== cachedSmoothNodeColor ||
+      handle !== cachedHandleColor ||
+      serif !== cachedSerifFamily;
+    cachedBgColor = bg;
+    cachedBodyColor = body;
+    cachedCornerNodeColor = corner;
+    cachedSmoothNodeColor = smooth;
+    cachedHandleColor = handle;
+    cachedSerifFamily = serif;
+    return changed;
+  }
+
+  const initialActiveCell = root.querySelector<HTMLElement>('.tf-gi-item[aria-pressed="true"]');
+  let activeGlyphItem: HTMLElement | null = initialActiveCell;
+  const glyphVariants = parseGlyphVariants(root.dataset.glyphVariants);
+  let selection: GlyphSelection = initialGlyphSelection(root, initialActiveCell, glyphVariants);
+  let showOutlines = false;
+  let currentWeightToken = root.dataset.initialGlyphWeight || '400';
+  let renderRaf = 0;
+  let stableRaf1 = 0;
+  let stableRaf2 = 0;
+  const mobileInspectorMq = window.matchMedia(GLYPH_INSPECTOR_MOBILE_MQ);
+  const stackedInspectorMq = window.matchMedia(GLYPH_INSPECTOR_STACKED_MQ);
+  let isMobileInspector = mobileInspectorMq.matches;
+
+  const canvasWrapper = sidebarEl.querySelector<HTMLElement>('.tf-gi-canvas-wrapper');
+  canvasWrapper?.querySelectorAll('.metric-label').forEach((el) => el.remove());
+
+  const metricLabelCache = new Map<string, MetricLabelEntry>();
+  const pickerOptions = readPickerOptions(weightEl);
+  const fallbackGridCells = Array.from(root.querySelectorAll<HTMLElement>('.tf-gi-item[data-grid-fallback="1"]'))
+    .map((el) => {
+      const svg = el.querySelector<SVGSVGElement>('.tf-gi-item__svg');
+      const path = svg?.querySelector<SVGPathElement>('path');
+      if (!svg || !path) return null;
+      return { svg, path, selection: readGlyphSelection(el, root, glyphVariants) };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry != null);
+  let lastFallbackSyncKey = '';
+
+  const setMetaText = (text: string): void => {
+    if (!metaDetailEl) return;
+    metaDetailEl.textContent = text;
+    metaDetailEl.hidden = !text;
+  };
+
+  const updateIdentityHeader = (label: string): void => {
+    if (unicodeTagEl) unicodeTagEl.textContent = unicodeTagText(label);
+    if (copyTimer) {
+      window.clearTimeout(copyTimer);
+      copyTimer = 0;
+    }
+    if (copyStatusEl) copyStatusEl.textContent = '';
+    lastMetaText = formatGlyphMeta(
+      { key: selection.char, features: selection.features, resolve: selection.resolve, lang: selection.lang },
+      label,
+    );
+    setMetaText(lastMetaText);
+  };
+
+  function resolveFaceForToken(weightToken: string): { faceKey: string; faceIndex: 0 | 1 } {
+    const isItalic = parseVariableFontStyleToken(weightToken).italic;
+    if (protectionMode !== 'direct') {
+      const faceIndex: 0 | 1 = isItalic && variableFontConfig?.italicFaceId ? 1 : 0;
+      const faceKey =
+        faceIndex === 1
+          ? (variableFontConfig?.italicFaceId ?? 'italic')
+          : (variableFontConfig?.faceId ?? root.dataset.primaryFaceId ?? 'roman');
+      return { faceKey, faceIndex };
+    }
+    if (variableFontConfig) {
+      const useItalic = Boolean(isItalic && variableFontConfig.italicUrl);
+      return {
+        faceKey: useItalic ? variableFontConfig.italicUrl! : (variableFontConfig.url ?? fallbackFontUrl),
+        faceIndex: useItalic ? 1 : 0,
+      };
+    }
+    const url = fontSourcesMap?.[weightToken] ?? fallbackFontUrl;
+    return { faceKey: url, faceIndex: isItalic ? 1 : 0 };
+  }
+
+  function syncFallbackGridSvgs(): void {
+    if (fallbackGridCells.length === 0 || !cachedFontMetrics || protectionMode === 'endpoint') return;
+    const coords = axisControls?.getCoords() ?? null;
+    const axisKey = coords ? JSON.stringify(coords) : 'static';
+    const syncKey = `${activeFaceKey}::${axisKey}`;
+    if (syncKey === lastFallbackSyncKey) return;
+    lastFallbackSyncKey = syncKey;
+    for (const entry of fallbackGridCells) {
+      const drawable = transport.resolveSync({
+        faceKey: activeFaceKey,
+        faceIndex: activeFaceIndex,
+        selection: entry.selection,
+        axisCoords: coords,
+        needNodes: false,
+      });
+      if (!drawable) continue;
+      const d = opentypeCommandsToSvgD(drawable.commands);
+      if (!d) continue;
+      const box = computeGlyphSvgBox(cachedFontMetrics, drawable);
+      entry.path.setAttribute('d', d);
+      entry.svg.setAttribute('viewBox', box.viewBox);
+      entry.svg.style.height = `${box.heightEm}em`;
+    }
+  }
+
+  function syncStatusUi(state: 'idle' | 'loading' | 'error'): void {
+    if (state === 'idle') {
+      delete root.dataset.fontLoading;
+      if (statusEl) statusEl.hidden = true;
+      if (statusRetryBtn) statusRetryBtn.hidden = true;
+      return;
+    }
+    if (state === 'loading') {
+      root.dataset.fontLoading = 'true';
+      if (!hasRenderedFont && statusEl && statusTextEl) {
+        statusEl.setAttribute('role', 'status');
+        statusTextEl.textContent = labels.loading;
+        if (statusRetryBtn) statusRetryBtn.hidden = true;
+        statusEl.hidden = false;
+      } else if (statusEl) {
+        statusEl.hidden = true;
+      }
+      return;
+    }
+    root.dataset.fontLoading = 'error';
+    if (statusEl && statusTextEl) {
+      statusEl.setAttribute('role', 'alert');
+      statusTextEl.textContent = labels.loadError;
+      if (statusRetryBtn) statusRetryBtn.hidden = false;
+      statusEl.hidden = false;
+    }
+  }
+
+  function requestCanvasRender(): void {
+    if (renderRaf || signal.aborted) return;
+    renderRaf = window.requestAnimationFrame(() => {
+      renderRaf = 0;
+      if (!signal.aborted) updateCanvas();
+    });
+  }
+
+  function syncWeightPickerUi(token: string): void {
+    weightEl?.dispatchEvent(new CustomEvent('select-set', { detail: { value: token } }));
+  }
+
+  let canvasSizeDirty = true;
+  let lastSyncedDpr = 0;
+  let lastCssHeight = 0;
+  let lastCssWidth = 0;
+
+  function invalidateCanvasSize(): void {
+    canvasSizeDirty = true;
+  }
+
+  function syncCanvasSize(force = false): void {
+    const dpr = window.devicePixelRatio || 1;
+    if (!force && !canvasSizeDirty && dpr === lastSyncedDpr) return;
+    canvasSizeDirty = false;
+    lastSyncedDpr = dpr;
+    const wrap = canvasWrapper;
+    let cssW = wrap?.clientWidth ?? 0;
+    let cssH = wrap?.clientHeight ?? 0;
+    const br = canvasEl.getBoundingClientRect();
+    if (br.width > 0.5) cssW = Math.max(cssW, br.width);
+    if (br.height > 0.5) cssH = Math.max(cssH, br.height);
+    const w = Math.max(1, Math.round(cssW || sidebarEl.clientWidth || 1));
+    const h = Math.max(1, Math.round(cssH || Math.round(window.innerHeight * 0.7)));
+    const needW = Math.round(w * dpr);
+    const needH = Math.round(h * dpr);
+    lastCssHeight = h;
+    lastCssWidth = w;
+    if (canvasEl.width !== needW || canvasEl.height !== needH) {
+      canvasEl.width = needW;
+      canvasEl.height = needH;
+    }
+    if (canvasEl.style.width !== '100%') canvasEl.style.width = '100%';
+    if (canvasEl.style.height !== '100%') canvasEl.style.height = '100%';
+  }
+
+  function scheduleLayoutStableRepaint(): void {
+    stableRaf1 = requestAnimationFrame(() => {
+      stableRaf1 = 0;
+      if (signal.aborted) return;
+      stableRaf2 = requestAnimationFrame(() => {
+        stableRaf2 = 0;
+        if (signal.aborted) return;
+        syncCanvasSize(true);
+        requestCanvasRender();
+      });
+    });
+  }
+
+  function applyGridTypography(weightToken: string): void {
+    const { weight, italic } = parseVariableFontStyleToken(weightToken);
+    root.style.setProperty('--tf-gi-weight', weight);
+    root.style.setProperty('--tf-gi-style', italic ? 'italic' : 'normal');
+  }
+
+  let renderedStepsKey = '';
+  let activeVariantSteps: readonly (readonly [number, number])[] | null = null;
+  let tickEls: HTMLElement[] = [];
+
+  function syncVariantUi(): void {
+    if (!variableFontConfig || (!axisVariantBtn && !axisBreakpointsEl)) return;
+    const steps = selection.ids?.variants?.[activeFaceIndex] ?? null;
+    const hasBreakpoints = Boolean(steps && steps.length > 1);
+    activeVariantSteps = hasBreakpoints ? steps : null;
+    const currentAxis = axisControls?.getValue() ?? variableFontConfig.default;
+    const span = Math.max(1, variableFontConfig.max - variableFontConfig.min);
+
+    if (!hasBreakpoints || !steps) {
+      if (renderedStepsKey !== '') {
+        renderedStepsKey = '';
+        tickEls = [];
+        if (axisBreakpointsEl) axisBreakpointsEl.replaceChildren();
+      }
+      if (axisVariantBtn && !axisVariantBtn.hidden) axisVariantBtn.hidden = true;
+      return;
+    }
+
+    const thresholds = steps.slice(1).map(([from]) => from);
+    const key = thresholds.join(',');
+    if (axisBreakpointsEl && key !== renderedStepsKey) {
+      renderedStepsKey = key;
+      const frag = doc.createDocumentFragment();
+      tickEls = thresholds.map((from) => {
+        const tick = doc.createElement('span');
+        tick.className = 'tf-gi-breakpoint-tick';
+        tick.dataset.from = String(from);
+        const ratio = Math.min(1, Math.max(0, (from - variableFontConfig.min) / span));
+        tick.style.left = `calc(var(--gi-thumb-r, 8px) + (100% - 2 * var(--gi-thumb-r, 8px)) * ${ratio.toFixed(4)})`;
+        frag.appendChild(tick);
+        return tick;
+      });
+      axisBreakpointsEl.replaceChildren(frag);
+    }
+
+    for (const tick of tickEls) {
+      const from = Number(tick.dataset.from);
+      if (currentAxis >= from) {
+        if (tick.dataset.active !== 'true') tick.dataset.active = 'true';
+      } else if (tick.dataset.active) {
+        delete tick.dataset.active;
+      }
+    }
+
+    if (axisVariantBtn) {
+      const firstThreshold = thresholds[0]!;
+      const label = `⇄ ${firstThreshold}`;
+      if (axisVariantBtn.textContent !== label) axisVariantBtn.textContent = label;
+      const actionLabel = formatTemplate(labels.variantJumpAction, { weight: firstThreshold });
+      if (axisVariantBtn.getAttribute('aria-label') !== actionLabel) {
+        axisVariantBtn.setAttribute('aria-label', actionLabel);
+        axisVariantBtn.setAttribute('title', actionLabel);
+      }
+      axisVariantBtn.setAttribute('aria-pressed', currentAxis >= firstThreshold ? 'true' : 'false');
+      if (axisVariantBtn.hidden) axisVariantBtn.hidden = false;
+    }
+  }
+
+  function updateCanvasDescription(drawable: GlyphDrawable | null): void {
+    if (!canvasDescEl) return;
+    const label = activeGlyphItem?.textContent?.trim() || selection.char;
+    const code = unicodeTagText(label);
+    const axisVal = axisControls?.getValue();
+    const weightText =
+      variableFontConfig && axisVal != null
+        ? `${variableFontConfig.axis} ${Math.round(axisVal)}`
+        : currentWeightToken;
+    const parts = [code];
+    if (lastMetaText) parts.push(lastMetaText);
+    parts.push(weightText);
+    parts.push(showOutlines ? 'outline on' : 'outline off');
+    if (showOutlines && drawable) {
+      const lsb = Math.round(drawable.xMin ?? 0);
+      const aw = Math.round(drawable.advanceWidth);
+      const rsb = Math.round(drawable.advanceWidth - (drawable.xMax ?? drawable.advanceWidth));
+      parts.push(`LSB ${lsb}, advance ${aw}, RSB ${rsb}`);
+    }
+    const next = parts.join(' · ');
+    if (next !== lastDescText) {
+      canvasDescEl.textContent = next;
+      lastDescText = next;
+    }
+  }
+
+  const axisControls =
+    variableFontConfig != null
+      ? bindVariableAxisControls({
+          root,
+          canvasEl,
+          axisSlider,
+          axisValueEl,
+          extraAxisSliders,
+          variableFontConfig,
+          pickerOptions,
+          getWeightToken: () => currentWeightToken,
+          getCanvasWidth: () => lastCssWidth,
+          onSyncWeightToken: (token) => {
+            currentWeightToken = token;
+            const { italic } = parseVariableFontStyleToken(token);
+            root.style.setProperty('--tf-gi-style', italic ? 'italic' : 'normal');
+            syncWeightPickerUi(token);
+          },
+          onAxisChange: () => {
+            syncVariantUi();
+            requestCanvasRender();
+            emitKitEvent(root, 'tf-axis-change', {
+              coords: axisControls?.getCoords() ?? {},
+              primaryValue: axisControls?.getValue() ?? variableFontConfig.default,
+              weightToken: currentWeightToken,
+            });
+          },
+          onScrubStart: () => {
+            if (root.dataset.glyphScrubbed !== 'true') root.dataset.glyphScrubbed = 'true';
+          },
+          signal,
+        })
+      : null;
+
+  axisVariantBtn?.addEventListener(
+    'click',
+    () => {
+      if (!variableFontConfig || !axisControls || !activeVariantSteps || activeVariantSteps.length < 2) return;
+      const threshold = activeVariantSteps[1]![0];
+      const current = axisControls.getValue() ?? variableFontConfig.default;
+      const step = variableFontConfig.step > 0 ? variableFontConfig.step : 1;
+      const below =
+        variableFontConfig.default < threshold
+          ? variableFontConfig.default
+          : Math.max(variableFontConfig.min, Math.floor((threshold - 1) / step) * step);
+      const target = current >= threshold ? below : threshold;
+      if (root.dataset.glyphScrubbed !== 'true') root.dataset.glyphScrubbed = 'true';
+      axisControls.setValue(target);
+    },
+    { signal },
+  );
+
+  function updateCanvas(): void {
+    syncCanvasSize();
+    const width = lastCssWidth;
+    const height = lastCssHeight;
+    const isDragging = axisControls?.isDragging() ?? false;
+    const skipDragGuides = (axisControls?.isDragPreview() ?? false) && variableFontConfig != null;
+    const req = {
+      faceKey: activeFaceKey,
+      faceIndex: activeFaceIndex,
+      selection,
+      axisCoords: axisControls?.getCoords() ?? null,
+      needNodes: showOutlines && !isDragging,
+    };
+
+    const drawable = activeFaceKey ? transport.resolveSync(req) : null;
+    if (!drawable && activeFaceKey && protectionMode === 'endpoint' && !isDragging) {
+      const fetchGen = (outlineFetchGen += 1);
+      syncStatusUi('loading');
+      void transport.resolveAsync(req).then(
+        (fetched) => {
+          if (signal.aborted || fetchGen !== outlineFetchGen) return;
+          if (fetched) {
+            cachedFontMetrics = transport.getCachedMetrics(activeFaceKey) ?? cachedFontMetrics;
+            syncStatusUi('idle');
+            requestCanvasRender();
+          }
+        },
+        (err) => {
+          if (signal.aborted || fetchGen !== outlineFetchGen) return;
+          if ((err as Error)?.name === 'AbortError') return;
+          // eslint-disable-next-line no-console
+          console.error('[glyph-inspector] outline fetch error:', err);
+          syncStatusUi('error');
+        },
+      );
+    }
+
+    const metrics = renderGlyphCanvas(ctx2, {
+      width,
+      height,
+      dpr: lastSyncedDpr || window.devicePixelRatio || 1,
+      font: cachedFontMetrics,
+      glyph: drawable,
+      theme: {
+        bgColor: cachedBgColor,
+        bodyColor: cachedBodyColor,
+        cornerNodeColor: cachedCornerNodeColor,
+        smoothNodeColor: cachedSmoothNodeColor,
+        handleColor: cachedHandleColor,
+        serifFamily: cachedSerifFamily,
+      },
+      flags: { showOutlines, draggingAxis: isDragging, skipDragGuides, compact: isMobileInspector },
+    });
+
+    if (drawable && !hasRenderedFont) {
+      hasRenderedFont = true;
+      root.dataset.canvasReady = 'true';
+    }
+    if (drawable && !isDragging) {
+      syncFallbackGridSvgs();
+    }
+
+    const ascY = metrics[0]?.y ?? Number.NaN;
+    const descY = metrics[metrics.length - 1]?.y ?? Number.NaN;
+    if (
+      canvasWrapper &&
+      (cachedFontMetrics !== lastMetricFont ||
+        height !== lastMetricHeight ||
+        ascY !== lastMetricAscY ||
+        descY !== lastMetricDescY ||
+        metricLabelCache.size === 0)
+    ) {
+      lastMetricFont = cachedFontMetrics;
+      lastMetricHeight = height;
+      lastMetricAscY = ascY;
+      lastMetricDescY = descY;
+      ensureMetricLabelCache(metricLabelCache, metrics);
+      updateMetricLabels(canvasWrapper, metrics, metricLabelCache, metricDisplayMap);
+    }
+    if (!isDragging) updateCanvasDescription(drawable);
+  }
+
+  const scrollFades = attachGlyphInspectorMobileScrollFades(root, signal);
+
+  function syncStackedDeckToActive(): void {
+    if (!stackedInspectorMq.matches || !panelEl || !activeGlyphItem) return;
+    const shell = activeGlyphItem.closest<HTMLElement>('.tf-gi-category-shell');
+    if (!shell || !panelEl.contains(shell)) return;
+    const targetLeft = Math.max(0, shell.offsetLeft - panelEl.offsetLeft);
+    if (Math.abs(panelEl.scrollLeft - targetLeft) > 1) panelEl.scrollLeft = targetLeft;
+  }
+
+  let inView = true;
+  let pendingViewportResize = false;
+
+  function onViewportResize(): void {
+    invalidateCanvasSize();
+    if (!inView) {
+      pendingViewportResize = true;
+      return;
+    }
+    requestCanvasRender();
+    scrollFades.sync();
+  }
+
+  let rovingStop: HTMLElement | null =
+    initialActiveCell ?? root.querySelector<HTMLElement>('.tf-gi-item[tabindex="0"]');
+  function setRovingStop(item: HTMLElement): void {
+    if (rovingStop && rovingStop !== item) rovingStop.tabIndex = -1;
+    item.tabIndex = 0;
+    rovingStop = item;
+  }
+
+  function selectGlyphItem(item: HTMLElement): void {
+    if (activeGlyphItem && activeGlyphItem !== item) {
+      activeGlyphItem.setAttribute('aria-pressed', 'false');
+    } else if (!activeGlyphItem) {
+      root.querySelectorAll('.tf-gi-item[aria-pressed="true"]').forEach((el) => {
+        el.setAttribute('aria-pressed', 'false');
+      });
+    }
+    item.setAttribute('aria-pressed', 'true');
+    activeGlyphItem = item;
+    setRovingStop(item);
+    selection = readGlyphSelection(item, root, glyphVariants);
+    const label = item.textContent?.trim() || selection.char;
+    updateIdentityHeader(label);
+    syncVariantUi();
+    updateCanvas();
+    canvasEl.setAttribute('aria-label', formatTemplate(labels.canvasAriaTemplate, { glyph: label }));
+    emitKitEvent(root, 'tf-glyph-select', {
+      char: selection.char,
+      label,
+      resolve: selection.resolve,
+      features: selection.features,
+      lang: selection.lang,
+      unicode: unicodeTagText(label),
+      ...(selection.ids ? { gids: selection.ids.gids } : {}),
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener(
+      'input',
+      () => {
+        const query = searchInput.value.trim().toLowerCase();
+        const shells = Array.from(root.querySelectorAll<HTMLElement>('.tf-gi-category-shell'));
+        let totalVisible = 0;
+        for (const shell of shells) {
+          const items = Array.from(shell.querySelectorAll<HTMLElement>('.tf-gi-item'));
+          let visibleInCat = 0;
+          for (const item of items) {
+            if (!query) {
+              item.hidden = false;
+              visibleInCat += 1;
+              continue;
+            }
+            const char = (item.dataset.char ?? '').toLowerCase();
+            const text = (item.textContent ?? '').trim().toLowerCase();
+            const code = unicodeTagText(item.textContent?.trim() || item.dataset.char || '').toLowerCase();
+            const match = char.includes(query) || text.includes(query) || code.includes(query);
+            item.hidden = !match;
+            if (match) visibleInCat += 1;
+          }
+          shell.hidden = query.length > 0 && visibleInCat === 0;
+          totalVisible += visibleInCat;
+        }
+        if (emptyEl) emptyEl.hidden = totalVisible > 0;
+        scrollFades.sync();
+      },
+      { signal },
+    );
+  }
+
+  unicodeTagEl?.addEventListener(
+    'click',
+    () => {
+      const charToCopy = activeGlyphItem?.textContent?.trim() || selection.char;
+      if (!charToCopy || !navigator.clipboard?.writeText) return;
+      void navigator.clipboard.writeText(charToCopy).then(
+        () => {
+          if (signal.aborted) return;
+          if (copyTimer) window.clearTimeout(copyTimer);
+          setMetaText(labels.copied);
+          if (copyStatusEl) copyStatusEl.textContent = labels.copied;
+          copyTimer = window.setTimeout(() => {
+            copyTimer = 0;
+            if (!signal.aborted) {
+              setMetaText(lastMetaText);
+              if (copyStatusEl) copyStatusEl.textContent = '';
+            }
+          }, COPY_FEEDBACK_MS);
+        },
+        () => {
+          /* Ignore clipboard error. */
+        },
+      );
+    },
+    { signal },
+  );
+
+  root.addEventListener(
+    'click',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const item = target.closest<HTMLElement>('.tf-gi-item');
+      if (!item || !root.contains(item)) return;
+      selectGlyphItem(item);
+    },
+    { signal },
+  );
+
+  function focusEdgeCell(edge: 'first' | 'last'): void {
+    const grids = getInspectorGrids(root);
+    if (edge === 'first') {
+      const target = grids.find((g) => g.childElementCount > 0)?.children[0] as HTMLElement | undefined;
+      if (!target) return;
+      setRovingStop(target);
+      target.focus();
+      return;
+    }
+    for (let i = grids.length - 1; i >= 0; i -= 1) {
+      const g = grids[i]!;
+      if (g.childElementCount > 0) {
+        const target = g.children[g.childElementCount - 1] as HTMLElement | undefined;
+        if (!target) return;
+        setRovingStop(target);
+        target.focus();
+        return;
+      }
+    }
+  }
+
+  function focusAdjacentCell(item: HTMLElement, key: Parameters<typeof nextGridPosition>[0]): void {
+    const grids = getInspectorGrids(root);
+    const grid = item.closest<HTMLElement>('.tf-gi-grid');
+    if (!grid) return;
+    const group = grids.indexOf(grid);
+    const index = Array.prototype.indexOf.call(grid.children, item) as number;
+    if (group < 0 || index < 0) return;
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    const next = nextGridPosition(
+      key,
+      { group, index },
+      grids.map((g) => g.childElementCount),
+      columns,
+    );
+    const target = next ? (grids[next.group]?.children[next.index] as HTMLElement | undefined) : undefined;
+    if (!target) return;
+    setRovingStop(target);
+    target.focus();
+  }
+
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const item = target.closest<HTMLElement>('.tf-gi-item');
+      if (!item || !root.contains(item)) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        selectGlyphItem(item);
+        return;
+      }
+      if (event.ctrlKey && !event.altKey && !event.metaKey && (event.key === 'Home' || event.key === 'End')) {
+        event.preventDefault();
+        focusEdgeCell(event.key === 'Home' ? 'first' : 'last');
+        return;
+      }
+      if (isGridNavKey(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        focusAdjacentCell(item, event.key);
+      }
+    },
+    { signal },
+  );
+
+  root.addEventListener(
+    'focusin',
+    (event) => {
+      const item = event.target instanceof Element ? event.target.closest<HTMLElement>('.tf-gi-item') : null;
+      if (item && root.contains(item)) setRovingStop(item);
+    },
+    { signal },
+  );
+
+  function ensureFaceForToken(weightToken: string): void {
+    if (protectionMode === 'direct' && !hasDirectBinary) {
+      syncStatusUi('idle');
+      return;
+    }
+    const { faceKey, faceIndex } = resolveFaceForToken(weightToken);
+    activeFaceKey = faceKey;
+    activeFaceIndex = faceIndex;
+    const cached = transport.getCachedMetrics(faceKey);
+    if (cached) {
+      loadGeneration += 1;
+      cachedFontMetrics = cached;
+      syncStatusUi('idle');
+      const rawFont = transport.getFont?.(faceKey);
+      if (rawFont) axisControls?.clampToFont(rawFont as VariableOtFont);
+      syncVariantUi();
+      requestCanvasRender();
+      scrollFades.sync();
+      emitKitEvent(root, 'tf-font-load', { faceKey, faceIndex, metrics: cached });
+      return;
+    }
+    const gen = (loadGeneration += 1);
+    syncStatusUi('loading');
+    requestCanvasRender();
+    void transport.ensureFace(faceKey).then(
+      (metrics) => {
+        if (signal.aborted || gen !== loadGeneration) return;
+        cachedFontMetrics = metrics;
+        syncStatusUi('idle');
+        const rawFont = transport.getFont?.(faceKey);
+        if (rawFont) axisControls?.clampToFont(rawFont as VariableOtFont);
+        syncVariantUi();
+        requestCanvasRender();
+        scrollFades.sync();
+        emitKitEvent(root, 'tf-font-load', { faceKey, faceIndex, metrics });
+      },
+      (err) => {
+        if (signal.aborted || gen !== loadGeneration) return;
+        // eslint-disable-next-line no-console
+        console.error('[glyph-inspector] font load error:', err);
+        syncStatusUi('error');
+        requestCanvasRender();
+        scrollFades.sync();
+        emitKitEvent(root, 'tf-font-error', {
+          faceKey,
+          faceIndex,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      },
+    );
+  }
+
+  statusRetryBtn?.addEventListener('click', () => ensureFaceForToken(currentWeightToken), { signal });
+
+  weightEl?.addEventListener(
+    'select-change',
+    (e: Event) => {
+      const val =
+        (e as CustomEvent<{ value: string }>).detail?.value ?? root.dataset.initialGlyphWeight ?? '400';
+      currentWeightToken = val;
+      axisControls?.syncFromWeightToken(val);
+      applyGridTypography(val);
+      syncVariantUi();
+      ensureFaceForToken(val);
+      queueMicrotask(() => scrollFades.sync());
+    },
+    { signal },
+  );
+
+  outlineBtn?.addEventListener(
+    'click',
+    () => {
+      showOutlines = !showOutlines;
+      outlineBtn.setAttribute('aria-pressed', showOutlines ? 'true' : 'false');
+      root.dataset.outline = showOutlines ? 'true' : 'false';
+      requestCanvasRender();
+      emitKitEvent(root, 'tf-outline-toggle', { enabled: showOutlines });
+    },
+    { signal },
+  );
+
+  window.addEventListener('resize', onViewportResize, { signal });
+  window.visualViewport?.addEventListener('resize', onViewportResize, { signal });
+
+  const themeObserver = new MutationObserver(() => {
+    if (refreshComputedInspectorTheme()) requestCanvasRender();
+  });
+  themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener(
+    'change',
+    () => {
+      if (refreshComputedInspectorTheme()) requestCanvasRender();
+    },
+    { signal },
+  );
+  mobileInspectorMq.addEventListener(
+    'change',
+    () => {
+      isMobileInspector = mobileInspectorMq.matches;
+      requestCanvasRender();
+    },
+    { signal },
+  );
+  stackedInspectorMq.addEventListener(
+    'change',
+    () => {
+      if (stackedInspectorMq.matches) {
+        queueMicrotask(() => {
+          syncStackedDeckToActive();
+          scrollFades.sync();
+        });
+      }
+    },
+    { signal },
+  );
+
+  let resizeObserver: ResizeObserver | null = null;
+  if (canvasWrapper) {
+    resizeObserver = new ResizeObserver(() => {
+      invalidateCanvasSize();
+      requestCanvasRender();
+      scrollFades.sync();
+    });
+    resizeObserver.observe(canvasWrapper);
+  }
+
+  let viewObserver: IntersectionObserver | null = null;
+  if (typeof IntersectionObserver !== 'undefined') {
+    viewObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          inView = entry.isIntersecting;
+          if (inView && pendingViewportResize) {
+            pendingViewportResize = false;
+            requestCanvasRender();
+            scrollFades.sync();
+          }
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+    viewObserver.observe(root);
+  }
+
+  refreshComputedInspectorTheme();
+  root.dataset.outline = showOutlines ? 'true' : 'false';
+
+  if (typeof doc.fonts?.ready?.then === 'function') {
+    void doc.fonts.ready.then(() => {
+      if (!signal.aborted) requestCanvasRender();
+    });
+  }
+
+  const initialToken = root.dataset.initialGlyphWeight || '400';
+  currentWeightToken = initialToken;
+  applyGridTypography(initialToken);
+  axisControls?.syncFromWeightToken(initialToken);
+  updateIdentityHeader(initialActiveCell?.textContent?.trim() || selection.char);
+  syncVariantUi();
+  ensureFaceForToken(initialToken);
+  syncStackedDeckToActive();
+  scrollFades.sync();
+  scheduleLayoutStableRepaint();
+  emitKitEvent(root, 'tf-ready', {
+    weightToken: initialToken,
+    protectionMode,
+    glyph: initialActiveCell?.textContent?.trim() || selection.char,
+  });
+
+  return () => {
+    disposeWeightSelect?.();
+    loadGeneration += 1;
+    outlineFetchGen += 1;
+    if (copyTimer) window.clearTimeout(copyTimer);
+    if (copyStatusEl) copyStatusEl.textContent = '';
+    delete root.dataset.outline;
+    delete root.dataset.canvasReady;
+    delete root.dataset.fontLoading;
+    delete root.dataset.glyphScrubbed;
+    if (renderRaf) window.cancelAnimationFrame(renderRaf);
+    if (stableRaf1) window.cancelAnimationFrame(stableRaf1);
+    if (stableRaf2) window.cancelAnimationFrame(stableRaf2);
+    clearMetricLabels(metricLabelCache);
+    transport.clear();
+    scrollFades.disconnect();
+    viewObserver?.disconnect();
+    resizeObserver?.disconnect();
+    themeObserver.disconnect();
+    ac.abort();
+  };
+}

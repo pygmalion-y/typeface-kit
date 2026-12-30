@@ -1,0 +1,481 @@
+---
+/**
+ * Standalone interactive Glyph Inspector (`<glyph-inspector>`).
+ * Supports zero-config auto categories, multi-axis variable sliders, optional search filtering,
+ * pluggable labels, and toggleable protection (`direct` | `prebaked-json` | `endpoint`).
+ */
+import '../styles/tokens.css';
+import '../styles/ui-controls.css';
+import '../styles/toolbar.css';
+import '../styles/glyph-inspector.css';
+import KitDropdownSelect from './ui/KitDropdownSelect.astro';
+import KitToggle from './ui/KitToggle.astro';
+import { parseVariableFontStyleToken } from '../lib/font-weight-token';
+import {
+  normalizeVariableAxes,
+  type GlyphCategory,
+  type GlyphCellRef,
+  type GlyphVariableFont,
+} from '../lib/glyph-inspector-model';
+import { serializeJsonForScript } from '../lib/serialize-json';
+import { DEFAULT_GLYPH_INSPECTOR_WEIGHT_OPTIONS } from '../lib/specimen-presets';
+import { formatGlyphMeta, unicodeTagText } from '../lib/unicode-tag';
+import { resolveWeightSet } from '../lib/weight-set';
+import type { GlyphIdTable } from '../node/glyph-ids';
+import { resolveGlyphInspector, type GlyphCategoryInput } from '../node/resolve-glyphs';
+import type { KitControlClassNames } from '../types/class-names';
+import type { TypefaceFontSource } from '../types/font-source';
+import {
+  formatTemplate,
+  mergeGlyphInspectorLabels,
+  type GlyphInspectorLabels,
+} from '../types/labels';
+import type { PrebakedGlyphOutlinesPayload, ProtectionConfig } from '../types/protection';
+
+interface WeightOption {
+  label: string;
+  value: string;
+}
+
+interface Props {
+  idPrefix?: string;
+  fontSource?: TypefaceFontSource;
+  fontFamily?: string;
+  fontUrl?: string;
+  categories?: GlyphCategory[];
+  categoryInputs?: GlyphCategoryInput[];
+  weightOptions?: WeightOption[];
+  selectedWeight?: string;
+  fontSources?: Record<string, string>;
+  initial?: GlyphCellRef;
+  variableFont?: GlyphVariableFont | null;
+  glyphIds?: GlyphIdTable | null;
+  canvasCursor?: string;
+  searchable?: boolean;
+  locale?: string;
+  labels?: Partial<GlyphInspectorLabels>;
+  protection?: ProtectionConfig;
+  prebakedData?: PrebakedGlyphOutlinesPayload;
+  romanLabel?: string;
+  italicLabel?: string;
+  classNames?: KitControlClassNames;
+  class?: string;
+}
+
+const {
+  idPrefix = 'tf-gi',
+  fontSource,
+  fontFamily: fontFamilyProp,
+  fontUrl: fontUrlProp,
+  categories: categoriesProp,
+  categoryInputs,
+  weightOptions: weightOptionsProp,
+  selectedWeight: selectedWeightProp,
+  fontSources: fontSourcesProp,
+  initial: initialProp,
+  variableFont: variableFontProp,
+  glyphIds: glyphIdsProp,
+  canvasCursor: canvasCursorProp,
+  searchable = false,
+  locale = 'en',
+  labels: labelsProp,
+  protection = { enabled: false },
+  prebakedData: prebakedDataProp,
+  romanLabel = 'Roman',
+  italicLabel = 'Italic',
+  classNames,
+  class: className,
+} = Astro.props;
+
+const labels = mergeGlyphInspectorLabels(labelsProp);
+const protectionMode = protection.enabled ? protection.glyphOutlines : 'direct';
+
+// Auto-resolve from `fontSource` when pre-resolved `categories` aren't supplied directly.
+const resolved =
+  !categoriesProp && fontSource
+    ? resolveGlyphInspector({
+        fontSource,
+        categories: categoryInputs,
+        weightOptions: weightOptionsProp,
+        defaultWeight: selectedWeightProp,
+        variableFont: variableFontProp ?? undefined,
+        canvasCursor: canvasCursorProp,
+        protection,
+      })
+    : null;
+
+const fontFamily = resolved?.fontFamily ?? fontSource?.fontFamily ?? fontFamilyProp ?? 'var(--tf-font-ui)';
+const categories = resolved?.categories ?? categoriesProp ?? [];
+const initial: GlyphCellRef = resolved?.initial ?? initialProp ?? { category: 0, cell: 0 };
+const rawVariableFont = resolved ? resolved.variableFont : (variableFontProp ?? null);
+const glyphIds = resolved ? resolved.glyphIds : (glyphIdsProp ?? null);
+const canvasCursor = resolved?.canvasCursor ?? canvasCursorProp ?? (rawVariableFont ? 'ew-resize' : 'default');
+const prebakedData = prebakedDataProp ?? resolved?.prebakedData;
+
+// Strip raw font URLs completely when protection is enabled.
+const fontUrl = protection.enabled ? undefined : (resolved?.fontUrl ?? fontUrlProp);
+const fontSources = protection.enabled
+  ? null
+  : resolved && Object.keys(resolved.fontSources).length > 0
+    ? resolved.fontSources
+    : fontSourcesProp && Object.keys(fontSourcesProp).length > 0
+      ? fontSourcesProp
+      : null;
+const fontSourcesJson = fontSources ? JSON.stringify(fontSources) : null;
+
+const variableFontForClient: GlyphVariableFont | null = rawVariableFont
+  ? protection.enabled
+    ? {
+        ...rawVariableFont,
+        url: undefined,
+        italicUrl: undefined,
+      }
+    : rawVariableFont
+  : null;
+const normalizedAxes = variableFontForClient ? normalizeVariableAxes(variableFontForClient) : [];
+const primaryAxis = normalizedAxes[0] ?? null;
+const extraAxes = normalizedAxes.slice(1);
+const variableFontJson = variableFontForClient ? JSON.stringify(variableFontForClient) : null;
+
+const formatWeightLabel = (raw: string) => (labels.formatWeight ? labels.formatWeight(raw) : raw);
+const formatAxisLabel = (raw: string) => (labels.formatAxis ? labels.formatAxis(raw) : raw);
+const formatCategoryLabel = (raw: string) => (labels.formatCategory ? labels.formatCategory(raw) : raw);
+
+const rawWeightOptions =
+  weightOptionsProp && weightOptionsProp.length > 0
+    ? weightOptionsProp
+    : resolved?.weightOptions.length
+      ? resolved.weightOptions
+      : [...DEFAULT_GLYPH_INSPECTOR_WEIGHT_OPTIONS];
+const weightOptions = rawWeightOptions.map((o) => ({ ...o, label: formatWeightLabel(o.label) }));
+const selectedWeight =
+  selectedWeightProp && weightOptions.some((o) => o.value === selectedWeightProp)
+    ? selectedWeightProp
+    : (weightOptions[0]?.value ?? '400');
+
+const { weight: giWeight, italic: giItalic } = parseVariableFontStyleToken(selectedWeight);
+const giStyle: 'italic' | 'normal' = giItalic ? 'italic' : 'normal';
+const singleWeightLabel = weightOptions.length === 1 ? weightOptions[0]?.label : null;
+const weightSet = resolveWeightSet(weightOptions);
+const weightGroups = weightSet.hasPairedStyles
+  ? [
+      { label: romanLabel, options: weightSet.romanOptions },
+      {
+        label: italicLabel,
+        options: weightSet.italicOptions,
+        optionClass: classNames?.dropdownOptionItalic
+          ? `tf-dropdown-option--italic ${classNames.dropdownOptionItalic}`
+          : 'tf-dropdown-option--italic',
+        dataStyle: 'italic',
+      },
+    ]
+  : undefined;
+
+const initialCategory = categories[initial.category]!;
+const initialCell = initialCategory.cells[initial.cell]!;
+const initialGlyphChar = initialCell.key;
+const initialGlyphFeatures = initialCategory.features;
+const initialGlyphLabel = initialCell.label;
+const initialGlyphResolve = initialCell.mode;
+const initialGlyphLang = initialCategory.lang ?? '';
+const initialUnicodeTag = unicodeTagText(initialGlyphLabel);
+const initialMetaText = formatGlyphMeta(
+  { key: initialGlyphChar, features: initialGlyphFeatures, resolve: initialGlyphResolve, lang: initialGlyphLang },
+  initialGlyphLabel,
+);
+
+const glyphAriaLabel = (cell: { key: string; label: string; mode: 'char' | 'name' }): string | undefined => {
+  if (cell.mode === 'name') return `${cell.label} (${cell.key})`;
+  if (!/^[\p{L}\p{N}]$/u.test(cell.label)) return `${cell.label} (${unicodeTagText(cell.label)})`;
+  return undefined;
+};
+
+const glyphVariantsJson =
+  glyphIds && Object.keys(glyphIds.variants).length > 0 ? JSON.stringify(glyphIds.variants) : null;
+const gidList = (face: number, categoryIndex: number): string | undefined =>
+  glyphIds?.gids[face]?.[categoryIndex]?.join(',');
+
+const runtimeLabelsJson = JSON.stringify({
+  loading: labels.loading,
+  loadError: labels.loadError,
+  copied: labels.copied,
+  variantJumpAction: labels.variantJumpAction,
+  canvasAriaTemplate: labels.canvasAriaTemplate,
+  metrics: labels.metrics,
+});
+const primaryFaceId = variableFontForClient?.faceId ?? fontSource?.faces[0]?.id ?? 'roman';
+const prebakedJson =
+  protection.enabled && protection.glyphOutlines === 'prebaked-json' && prebakedData
+    ? serializeJsonForScript(prebakedData)
+    : null;
+const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
+---
+<slot name="header" />
+<glyph-inspector
+  class:list={['tf-gi-root', 'glyph-inspector-root', className]}
+  data-glyph-inspector-root
+  data-nosnippet
+  data-locale={locale}
+  data-prefix={idPrefix}
+  data-protection-mode={protectionMode}
+  data-primary-face-id={primaryFaceId}
+  data-font-url={fontUrl}
+  data-outline-endpoint={protection.enabled && protection.glyphOutlines === 'endpoint' ? protection.endpointUrl : undefined}
+  data-outline-token={protection.enabled && protection.glyphOutlines === 'endpoint' ? protection.endpointToken : undefined}
+  data-glyph-prebaked-url={protection.enabled && protection.glyphOutlines === 'prebaked-json' ? protection.prebakedUrl : undefined}
+  data-initial-glyph-weight={selectedWeight}
+  data-initial-glyph-char={initialGlyphChar}
+  data-initial-glyph-features={initialGlyphFeatures}
+  data-initial-glyph-resolve={initialGlyphResolve}
+  data-initial-glyph-lang={initialGlyphLang}
+  data-glyph-font-sources={fontSourcesJson}
+  data-glyph-variable-font={variableFontJson}
+  data-glyph-variants={glyphVariantsJson}
+  data-labels={runtimeLabelsJson}
+  data-label-loading={labels.loading}
+  data-label-load-error={labels.loadError}
+  data-label-copied={labels.copied}
+  data-label-variant-jump-action={labels.variantJumpAction}
+  style={{
+    '--tf-gi-weight': giWeight,
+    '--tf-gi-style': giStyle,
+  }}
+>
+  {prebakedJson ? <script type="application/json" data-glyph-prebaked is:inline set:html={prebakedJson} /> : null}
+  <div class="tf-gi-row glyph-component-row">
+    <div class="tf-gi-sidebar glyph-sidebar" id={`${idPrefix}-glyph-sidebar`}>
+      <div class="tf-gi-toolbar inspector-toolbar">
+        <div class="tf-gi-controls inspector-controls tf-toolbar-cluster toolbar-control-cluster">
+          {weightOptions.length > 1 ? (
+            <KitDropdownSelect
+              id={`${idPrefix}-gi-weight`}
+              data-role="weight-select"
+              options={weightOptions}
+              groups={weightGroups}
+              selected={selectedWeight}
+              selectPurpose={labels.weight}
+              ariaSeparator={ariaSeparator}
+              class={classNames?.dropdownRoot}
+              triggerClass={classNames?.dropdownTrigger}
+              panelClass={classNames?.dropdownPanel}
+              optionClass={classNames?.dropdownOption}
+              groupClass={classNames?.dropdownGroup}
+              groupColumnsClass={classNames?.dropdownColumns}
+              groupTitleClass={classNames?.dropdownGroupTitle}
+            />
+          ) : (
+            <span class="tf-gi-weight-static gi-weight-static sp-weight-static tf-toolbar-plain toolbar-plain-control">
+              {singleWeightLabel}
+            </span>
+          )}
+          <KitToggle
+            id={`${idPrefix}-outline`}
+            data-role="outline-toggle"
+            label={labels.outline}
+            pressed={false}
+            rootClass={classNames?.toggleRoot}
+            buttonClass={classNames?.toggleButton}
+            labelClass={classNames?.toggleLabel}
+          />
+          {primaryAxis ? (
+            <span class="tf-gi-scrub-hint glyph-scrub-hint" data-role="scrub-hint" aria-hidden="true">
+              {labels.scrubHint}
+            </span>
+          ) : null}
+        </div>
+      </div>
+      {primaryAxis ? (
+        <div class="tf-gi-axes-stack">
+          <div class="tf-gi-axis-scrubber glyph-axis-scrubber" data-glyph-axis-scrubber>
+            <div class="tf-gi-axis-labels glyph-axis-scrubber-labels">
+              <label for={`${idPrefix}-axis-slider`}>{formatAxisLabel(primaryAxis.label)}</label>
+              <button
+                type="button"
+                class="tf-gi-variant-chip glyph-axis-variant-chip"
+                id={`${idPrefix}-axis-variant`}
+                data-role="axis-variant"
+                hidden
+              ></button>
+              <output id={`${idPrefix}-axis-value`} data-role="axis-value" for={`${idPrefix}-axis-slider`}>{primaryAxis.default}</output>
+            </div>
+            <div class="tf-gi-axis-track-wrap glyph-axis-track-wrap">
+              <input
+                id={`${idPrefix}-axis-slider`}
+                type="range"
+                data-role="axis-slider"
+                data-glyph-axis-slider
+                data-axis-tag={primaryAxis.tag}
+                min={primaryAxis.min}
+                max={primaryAxis.max}
+                step={primaryAxis.step ?? 1}
+                value={primaryAxis.default}
+                aria-valuetext={String(primaryAxis.default)}
+                aria-label={formatTemplate(labels.axisAriaTemplate, { axis: formatAxisLabel(primaryAxis.label) })}
+              />
+              <div class="tf-gi-axis-breakpoints glyph-axis-breakpoints" id={`${idPrefix}-axis-breakpoints`} data-role="axis-breakpoints" aria-hidden="true"></div>
+            </div>
+          </div>
+          {extraAxes.map((axis) => {
+            const sliderId = `${idPrefix}-axis-slider-${axis.tag}`;
+            const labelText = formatAxisLabel(axis.label);
+            return (
+              <div class="tf-gi-axis-scrubber glyph-axis-scrubber" data-glyph-axis-scrubber>
+                <div class="tf-gi-axis-labels glyph-axis-scrubber-labels">
+                  <label for={sliderId}>{labelText}</label>
+                  <output for={sliderId} data-axis-output={axis.tag}>{axis.default}</output>
+                </div>
+                <div class="tf-gi-axis-track-wrap glyph-axis-track-wrap">
+                  <input
+                    id={sliderId}
+                    type="range"
+                    data-glyph-axis-slider
+                    data-axis-tag={axis.tag}
+                    min={axis.min}
+                    max={axis.max}
+                    step={axis.step ?? 1}
+                    value={axis.default}
+                    aria-valuetext={String(axis.default)}
+                    aria-label={formatTemplate(labels.axisAriaTemplate, { axis: labelText })}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+      <div class="tf-gi-canvas-wrapper inspector-canvas-wrapper" style={{ '--tf-gi-canvas-cursor': canvasCursor }}>
+        <div class="tf-gi-canvas-header inspector-canvas-header">
+          <div class="tf-gi-canvas-identity inspector-canvas-identity">
+            <button
+              type="button"
+              class="tf-gi-unicode-tag unicode-tag"
+              id={`${idPrefix}-inspector-unicode`}
+              data-role="unicode-tag"
+              title={labels.copyHint}
+            >{initialUnicodeTag}</button>
+            <span class="tf-gi-meta-detail glyph-meta-detail" id={`${idPrefix}-inspector-meta`} data-role="meta-detail" hidden={!initialMetaText}>
+              {initialMetaText}
+            </span>
+            <span class="tf-sr-only sr-only" id={`${idPrefix}-copy-status`} data-role="copy-status" role="status" aria-live="polite"></span>
+          </div>
+          <div class="tf-gi-outline-legend outline-legend" aria-label={labels.legendAria}>
+            <span class="tf-gi-outline-legend__item outline-legend__item">
+              <span class="tf-gi-outline-legend__swatch tf-gi-outline-legend__swatch--corner outline-legend__swatch outline-legend__swatch--corner" aria-hidden="true"></span>
+              <span>{labels.nodeCorner}</span>
+            </span>
+            <span class="tf-gi-outline-legend__item outline-legend__item">
+              <span class="tf-gi-outline-legend__swatch tf-gi-outline-legend__swatch--smooth outline-legend__swatch outline-legend__swatch--smooth" aria-hidden="true"></span>
+              <span>{labels.nodeSmooth}</span>
+            </span>
+            <span class="tf-gi-outline-legend__item outline-legend__item">
+              <span class="tf-gi-outline-legend__swatch tf-gi-outline-legend__swatch--handle outline-legend__swatch outline-legend__swatch--handle" aria-hidden="true"></span>
+              <span>{labels.nodeHandle}</span>
+            </span>
+          </div>
+        </div>
+        <div
+          class="tf-gi-standin glyph-canvas-standin"
+          aria-hidden="true"
+          lang={initialGlyphLang || undefined}
+          style={{ fontFamily, fontFeatureSettings: initialCell.fontFeatures }}
+        >{initialGlyphLabel}</div>
+        <div class="tf-gi-status glyph-canvas-status" id={`${idPrefix}-canvas-status`} data-role="canvas-status" role="status" aria-live="polite" hidden>
+          <span class="tf-gi-status__text glyph-canvas-status__text"></span>
+          <button type="button" class:list={['tf-gi-status__retry', 'tf-toggle__btn', 'glyph-canvas-status__retry', classNames?.toggleButton]} hidden>
+            {labels.retry}
+          </button>
+        </div>
+        <canvas
+          class="tf-gi-canvas glyph-inspector-canvas"
+          id={`${idPrefix}-glyph-canvas`}
+          data-role="canvas"
+          role="img"
+          aria-label={formatTemplate(labels.canvasAriaTemplate, { glyph: initialGlyphLabel })}
+          aria-describedby={`${idPrefix}-canvas-desc`}
+        ></canvas>
+        <p class="tf-sr-only sr-only" id={`${idPrefix}-canvas-desc`} data-role="canvas-desc"></p>
+      </div>
+    </div>
+    <div class="tf-gi-panel-shell glyph-inspector-panel-shell">
+      {searchable ? (
+        <div class="tf-gi-search-wrap">
+          <input
+            type="search"
+            class="tf-gi-search"
+            data-glyph-search
+            placeholder={labels.searchPlaceholder}
+            aria-label={labels.searchAria}
+          />
+        </div>
+      ) : null}
+      <p class="tf-gi-empty" data-glyph-empty hidden>{labels.noMatches}</p>
+      <div
+        class="tf-gi-panel glyph-inspector-panel"
+        role="region"
+        aria-label={labels.panelAria}
+        style={{ fontFamily }}
+      >
+        {categories.map((cat, categoryIndex) => (
+          <div class="tf-gi-category-shell glyph-category-shell">
+            <h3 class="tf-gi-category-title glyph-category-title" id={`${idPrefix}-cat-${categoryIndex}`}>
+              {formatCategoryLabel(cat.name)}
+            </h3>
+            <div class="tf-gi-category-stage glyph-category-stage">
+              <div class="tf-gi-category glyph-category">
+                <div
+                  class="tf-gi-grid glyph-grid"
+                  role="group"
+                  aria-labelledby={`${idPrefix}-cat-${categoryIndex}`}
+                  lang={cat.lang}
+                  data-features={cat.features}
+                  data-lang={cat.lang}
+                  data-glyph-resolve={cat.defaultMode}
+                  data-gids={gidList(0, categoryIndex)}
+                  data-gids-italic={gidList(1, categoryIndex)}
+                  style={{ fontFeatureSettings: cat.defaultFontFeatures }}
+                >
+                  {cat.cells.map((cell, cellIndex) => {
+                    const isActive = categoryIndex === initial.category && cellIndex === initial.cell;
+                    return (
+                      <div
+                        class="tf-gi-item glyph-item"
+                        role="button"
+                        tabindex={isActive ? '0' : '-1'}
+                        aria-pressed={isActive ? 'true' : 'false'}
+                        aria-label={glyphAriaLabel(cell)}
+                        data-char={cell.key}
+                        data-grid-fallback={cell.fallbackSvg ? '1' : undefined}
+                        data-glyph-resolve={cell.mode !== cat.defaultMode ? cell.mode : undefined}
+                        style={cell.fontFeatures !== cat.defaultFontFeatures ? { fontFeatureSettings: cell.fontFeatures } : undefined}
+                      >
+                        {cell.fallbackSvg ? (
+                          <>
+                            <svg
+                              class="tf-gi-item__svg glyph-item__svg"
+                              viewBox={cell.fallbackSvg.viewBox}
+                              style={{ height: `${cell.fallbackSvg.heightEm}em` }}
+                              aria-hidden="true"
+                            >
+                              <path fill="currentColor" d={cell.fallbackSvg.d} />
+                            </svg>
+                            <span class="tf-sr-only sr-only">{cell.label}</span>
+                          </>
+                        ) : (
+                          cell.label
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</glyph-inspector>
+
+<script>
+  import '../scripts/glyph-inspector/element';
+</script>

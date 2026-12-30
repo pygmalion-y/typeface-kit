@@ -1,0 +1,27 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import '../../styles/tokens.css';
+import '../../styles/ui-controls.css';
+
+interface Props extends HTMLAttributes<'button'> {
+  label: string;
+  pressed?: boolean;
+  rootClass?: string;
+  buttonClass?: string;
+  labelClass?: string;
+}
+
+const { id, pressed = false, label, rootClass, buttonClass, labelClass, ...rest } = Astro.props;
+const cidAttrs = Object.fromEntries(Object.entries(rest).filter(([key]) => key.startsWith('data-astro-cid-')));
+---
+<div class:list={['tf-toggle', rootClass]} {...cidAttrs}>
+  <button
+    type="button"
+    id={id}
+    class:list={['tf-toggle__btn', buttonClass]}
+    aria-pressed={pressed ? 'true' : 'false'}
+    {...rest}
+  >
+    <span class:list={['tf-toggle__label', labelClass]}>{label}</span>
+  </button>
+</div>

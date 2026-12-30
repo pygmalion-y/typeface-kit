@@ -1,0 +1,26 @@
+---
+import { KIT_ICONS, type KitIconName, type KitIconShape } from './kit-icons';
+
+interface Props {
+  names: readonly KitIconName[];
+}
+
+const { names } = Astro.props;
+const uniqueNames = [...new Set(names)];
+---
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width="0"
+  height="0"
+  aria-hidden="true"
+  focusable="false"
+  style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;"
+>
+  <defs>
+    {uniqueNames.map((name) => (
+      <symbol id={`tf-icon-${name}`} viewBox="0 0 24 24">
+        {(KIT_ICONS[name] as readonly KitIconShape[]).map((s) => <path d={s.d} fill-rule={s.fillRule} />)}
+      </symbol>
+    ))}
+  </defs>
+</svg>

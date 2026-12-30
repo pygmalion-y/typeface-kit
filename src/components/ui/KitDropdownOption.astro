@@ -1,0 +1,22 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends Omit<HTMLAttributes<'button'>, 'value'> {
+  value: string;
+  selected?: boolean;
+  class?: string;
+}
+
+const { value, selected = false, class: className, ...rest } = Astro.props;
+---
+<button
+  type="button"
+  class:list={['tf-select-option', 'tf-dropdown-row', className]}
+  role="option"
+  aria-selected={selected ? 'true' : 'false'}
+  tabindex="-1"
+  data-value={value}
+  {...rest}
+>
+  <slot />
+</button>

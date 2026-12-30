@@ -1,0 +1,37 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+interface Props extends Omit<HTMLAttributes<'button'>, 'value'> {
+  id?: string;
+  controls: string;
+  expanded?: boolean;
+  haspopup?: HTMLAttributes<'button'>['aria-haspopup'];
+  ariaLabel?: string;
+  class?: string;
+  value: string;
+}
+
+const {
+  id,
+  controls,
+  expanded = false,
+  haspopup = 'listbox',
+  ariaLabel,
+  class: className,
+  value,
+  ...rest
+} = Astro.props;
+---
+<button
+  type="button"
+  class:list={['tf-select-trigger', 'tf-dropdown-trigger', className]}
+  id={id}
+  aria-haspopup={haspopup}
+  aria-expanded={expanded ? 'true' : 'false'}
+  aria-controls={controls}
+  {...ariaLabel ? { 'aria-label': ariaLabel } : {}}
+  {...rest}
+>
+  <span class="tf-select-value select-value"><slot>{value}</slot></span>
+  <span class="tf-select-arrow select-arrow" aria-hidden="true"></span>
+</button>

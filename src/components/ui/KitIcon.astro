@@ -1,0 +1,27 @@
+---
+import { KIT_ICONS, type KitIconName, type KitIconShape } from './kit-icons';
+
+interface Props {
+  name: KitIconName;
+  size?: number;
+  class?: string;
+  useSprite?: boolean;
+}
+
+const { name, size = 18, class: className, useSprite = false } = Astro.props;
+const shapes: readonly KitIconShape[] = KIT_ICONS[name];
+---
+<svg
+  class:list={['tf-icon', className]}
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  aria-hidden="true"
+  focusable="false"
+>
+  {useSprite ? (
+    <use href={`#tf-icon-${name}`} />
+  ) : (
+    shapes.map((s) => <path d={s.d} fill-rule={s.fillRule} />)
+  )}
+</svg>

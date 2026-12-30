@@ -1,0 +1,22 @@
+@layer typeface-kit.components {
+  .tf-sp-weight-static {
+    cursor: default;
+    font-size: var(--tf-control-text-md);
+  }
+  .tf-toolbar-cluster .tf-select > .tf-dropdown-trigger,
+  .tf-toolbar-cluster .tf-toggle .tf-toggle__btn {
+    font-size: var(--tf-control-text-md);
+  }
+  .tf-toolbar-cluster .tf-select > .tf-select-trigger.tf-dropdown-trigger,
+  .tf-toolbar-cluster .tf-toggle .tf-toggle__btn {
+    border-radius: var(--tf-radius-pill);
+    padding: var(--tf-control-pad-y-md) var(--tf-control-pad-x-md);
+  }
+  .tf-toolbar-cluster .tf-toolbar-plain {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tf-control-h-md);
+    color: var(--tf-ink);
+    box-sizing: border-box;
+  }
+}

@@ -1,0 +1,390 @@
+---
+import KitDropdownRoot from './ui/KitDropdownRoot.astro';
+import KitDropdownTrigger from './ui/KitDropdownTrigger.astro';
+import KitDropdownPanel from './ui/KitDropdownPanel.astro';
+import KitIcon from './ui/KitIcon.astro';
+import type { ResolvedSpecimenBlock, ResolvedWeightSet } from '../lib/specimen-config';
+import { SPECIMEN_LINE_HEIGHT_BOUNDS } from '../lib/specimen-presets';
+import type { SpecimenToolbarOptions } from '../lib/specimen-schema';
+import { formatFontVariationSettings } from '../lib/specimen-editor';
+import type { KitControlClassNames } from '../types/class-names';
+import type { VariableAxisConfig } from '../types/font-source';
+import { formatTemplate, mergeSpecimenLabels, type SpecimenLabels } from '../types/labels';
+
+interface Props {
+  block: ResolvedSpecimenBlock;
+  idBase: string;
+  position: number;
+  total: number;
+  weightSet: ResolvedWeightSet;
+  axes?: readonly VariableAxisConfig[];
+  toolbar?: SpecimenToolbarOptions;
+  prefit?: { em: number; css: string } | null;
+  labels?: Partial<SpecimenLabels>;
+  locale?: string;
+  formatWeight?: (label: string) => string;
+  classNames?: KitControlClassNames;
+  class?: string;
+}
+
+const {
+  block,
+  idBase,
+  position,
+  total,
+  weightSet,
+  axes = [],
+  toolbar = {},
+  prefit = null,
+  labels: labelsProp,
+  locale = 'en',
+  formatWeight,
+  classNames,
+  class: className,
+} = Astro.props;
+
+const labels = mergeSpecimenLabels(labelsProp);
+const formatWeightLabel = (raw: string) => (formatWeight ? formatWeight(raw) : raw);
+const selectedWeight = weightSet.options.find((o) => o.value === block.weightValue) ?? weightSet.options[0]!;
+const selectedWeightLabel = formatWeightLabel(selectedWeight.label);
+const hasWeightMenu = weightSet.options.length > 1;
+const otPanelId = `${idBase}-ot`;
+const weightTriggerId = `${idBase}-weight-trigger`;
+const weightListboxId = `${idBase}-weight-listbox`;
+const lsEm = block.letterSpacingEm;
+const formatLs = (em: number) => `${em.toFixed(3)}em`;
+const showColumnButtons = block.mode !== 'word';
+const showAxes = Boolean(toolbar.axes && axes.length > 0);
+const hasExtraChrome = Boolean(
+  toolbar.direction || toolbar.writingMode || toolbar.invert || toolbar.reset || toolbar.copyCss,
+);
+
+const COLUMN_BUTTONS = [
+  { count: 1, icon: 'columns-1', label: labels.col1 },
+  { count: 2, icon: 'columns-2', label: labels.col2 },
+  { count: 3, icon: 'columns-3', label: labels.col3 },
+] as const;
+
+const { whiteSpace } = block;
+const editorStyle: Record<string, string> = {
+  '--tf-editor-font-size': block.fontSize,
+  '--tf-editor-font-size-mobile': block.mobileFontSize,
+  '--tf-editor-fit-scale': '1',
+  '--tf-editor-line-height': String(block.lineHeight),
+  '--tf-editor-letter-spacing': block.letterSpacing,
+  '--tf-editor-text-align': block.align,
+  '--tf-editor-font-weight': block.fontWeight,
+  '--tf-editor-font-style': block.fontStyle,
+  '--tf-editor-font-feature-settings': block.fontFeatureSettings,
+  'white-space': whiteSpace.whiteSpace,
+};
+if (whiteSpace.overflowWrap) editorStyle['overflow-wrap'] = whiteSpace.overflowWrap;
+if (block.inkPadding) {
+  editorStyle['--tf-editor-ink-padding'] = block.inkPadding;
+}
+if (prefit) editorStyle['--tf-editor-prefit-size'] = prefit.css;
+if (Object.keys(block.axisValues).length > 0) {
+  editorStyle['--tf-editor-font-variation-settings'] = formatFontVariationSettings(block.axisValues);
+}
+if (block.writingMode) {
+  editorStyle['--tf-editor-writing-mode'] = block.writingMode;
+}
+
+const weightAriaLabel = formatTemplate(labels.weightAriaTemplate, {
+  prefix: labels.weightPrefix,
+  value: selectedWeightLabel,
+});
+const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, total });
+---
+<type-specimen
+  class:list={['tf-specimen-block', 'typeface-specimen-block', className]}
+  data-mode-host={block.mode}
+  data-hide-mobile={block.hideOnMobile ? 'true' : undefined}
+  data-weight-prefix={labels.weightPrefix}
+  data-label-css-copied={labels.cssCopied}
+  data-locale={locale}
+>
+  <div class="tf-toolbar-basic toolbar-basic toolbar-control-cluster" role="group" aria-label={labels.controlsAria}>
+    <div class="tf-toolbar-metrics toolbar-basic-metrics">
+      <div class="tf-toolbar-group tf-toolbar-group--weight toolbar-group toolbar-group--weight">
+        {hasWeightMenu ? (
+          <div class="tf-sp-weight-wrap sp-weight-wrap" data-role="weight">
+            <KitDropdownRoot id={`${idBase}-weight`} class={classNames?.dropdownRoot} selectPurpose={labels.weightPrefix} data-select-lazy="1">
+              <KitDropdownTrigger
+                id={weightTriggerId}
+                controls={weightListboxId}
+                value={selectedWeightLabel}
+                ariaLabel={weightAriaLabel}
+                class={classNames?.dropdownTrigger}
+              />
+              <KitDropdownPanel id={weightListboxId} labelledBy={weightTriggerId} class={classNames?.dropdownPanel} />
+            </KitDropdownRoot>
+          </div>
+        ) : (
+          <span class="tf-sp-weight-static sp-weight-static tf-toolbar-plain toolbar-plain-control">
+            {formatWeightLabel(block.weightLabel)}
+          </span>
+        )}
+      </div>
+      <div class="tf-toolbar-group tf-toolbar-group--slider tf-toolbar-group--slider-size toolbar-group toolbar-group--slider toolbar-group--slider-size">
+        <label class="tf-sp-slider slider sp-slider">
+          <KitIcon class="icon" name="type-size" useSprite />
+          <span class="tf-sp-val sp-val" data-role="size-val"></span>
+          <input
+            type="range"
+            data-role="size"
+            aria-label={labels.fontSize}
+            min={String(block.sizeMin)}
+            max={String(block.sizeMax)}
+            step="1"
+            value={String(block.sizeMin)}
+          />
+        </label>
+      </div>
+      <div class="tf-toolbar-group tf-toolbar-group--slider tf-toolbar-group--slider-lh toolbar-group toolbar-group--slider toolbar-group--slider-lh">
+        <label class="tf-sp-slider slider sp-slider">
+          <KitIcon class="icon" name="line-height" useSprite />
+          <span class="tf-sp-val sp-val" data-role="lh-val">{block.lineHeight.toFixed(2)}</span>
+          <input
+            type="range"
+            data-role="lh"
+            aria-label={labels.lineHeight}
+            aria-valuetext={block.lineHeight.toFixed(2)}
+            min={String(block.lineHeightMin)}
+            max={String(block.lineHeightMax)}
+            step={String(SPECIMEN_LINE_HEIGHT_BOUNDS.step)}
+            value={String(block.lineHeight)}
+          />
+        </label>
+      </div>
+      <div class="tf-toolbar-group tf-toolbar-group--slider tf-toolbar-group--slider-ls toolbar-group toolbar-group--slider toolbar-group--slider-ls toolbar-group--last-slider">
+        <label class="tf-sp-slider slider sp-slider">
+          <KitIcon class="icon" name="letter-spacing" useSprite />
+          <span class="tf-sp-val sp-val" data-role="ls-val">{lsEm === null ? '' : formatLs(lsEm)}</span>
+          <input
+            type="range"
+            data-role="ls"
+            aria-label={labels.letterSpacing}
+            aria-valuetext={lsEm === null ? undefined : formatLs(lsEm)}
+            min="-0.35"
+            max="0.2"
+            step="0.005"
+            value={String(lsEm ?? 0)}
+          />
+        </label>
+      </div>
+    </div>
+    <div class="tf-toolbar-chrome toolbar-basic-chrome">
+      <div
+        class="tf-toolbar-group tf-toolbar-group--buttons tf-toolbar-group--layout toolbar-group toolbar-group--buttons toolbar-group--layout"
+        role="group"
+        aria-label={labels.layout}
+      >
+        <div class="tf-btn-group tf-btn-group--align" role="group" aria-label={labels.alignmentLabel}>
+          <button
+            class="tf-btn-align btn-align"
+            data-role="align-left"
+            type="button"
+            title={labels.alignLeft}
+            aria-label={labels.alignLeft}
+            aria-pressed={block.align === 'left' ? 'true' : 'false'}
+          >
+            <KitIcon name="align-left" useSprite />
+          </button>
+          <button
+            class="tf-btn-align btn-align"
+            data-role="align-center"
+            type="button"
+            title={labels.alignCenter}
+            aria-label={labels.alignCenter}
+            aria-pressed={block.align === 'center' ? 'true' : 'false'}
+          >
+            <KitIcon name="align-center" useSprite />
+          </button>
+          {toolbar.rightAlign ? (
+            <button
+              class="tf-btn-align btn-align"
+              data-role="align-right"
+              type="button"
+              title={labels.alignRight}
+              aria-label={labels.alignRight}
+              aria-pressed={block.align === 'right' ? 'true' : 'false'}
+            >
+              <KitIcon name="align-right" useSprite />
+            </button>
+          ) : null}
+        </div>
+        {showColumnButtons ? (
+          <div class="tf-btn-group tf-btn-group--cols" role="group" aria-label={labels.columnsLabel}>
+            {COLUMN_BUTTONS.map(({ count, icon, label }) => (
+              <button
+                class="tf-btn-icon btn-icon"
+                data-role={`col-${count}`}
+                type="button"
+                title={label}
+                aria-label={label}
+                aria-pressed={block.columns === count ? 'true' : 'false'}
+              >
+                <KitIcon name={icon} useSprite />
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {hasExtraChrome ? (
+          <div class="tf-btn-group tf-btn-group--extras" role="group">
+            {toolbar.direction ? (
+              <button
+                class="tf-btn-icon btn-icon"
+                data-role="dir-toggle"
+                type="button"
+                title={labels.directionToggle}
+                aria-label={labels.directionToggle}
+                aria-pressed={block.dir === 'rtl' ? 'true' : 'false'}
+              >
+                {block.dir === 'rtl' ? labels.directionRtl : labels.directionLtr}
+              </button>
+            ) : null}
+            {toolbar.writingMode ? (
+              <button
+                class="tf-btn-icon btn-icon"
+                data-role="writing-mode-toggle"
+                type="button"
+                title={labels.writingModeToggle}
+                aria-label={labels.writingModeToggle}
+                aria-pressed={block.writingMode === 'vertical-rl' ? 'true' : 'false'}
+              >
+                ↕
+              </button>
+            ) : null}
+            {toolbar.invert ? (
+              <button
+                class="tf-btn-icon btn-icon"
+                data-role="invert-toggle"
+                type="button"
+                title={labels.invertToggle}
+                aria-label={labels.invertToggle}
+                aria-pressed="false"
+              >
+                <KitIcon name="contrast" useSprite />
+              </button>
+            ) : null}
+            {toolbar.reset ? (
+              <button
+                class="tf-btn-icon btn-icon"
+                data-role="reset-text"
+                type="button"
+                title={labels.resetText}
+                aria-label={labels.resetText}
+              >
+                <KitIcon name="reset" useSprite />
+              </button>
+            ) : null}
+            {toolbar.copyCss ? (
+              <button
+                class="tf-btn-icon btn-icon"
+                data-role="copy-css"
+                type="button"
+                title={labels.copyCss}
+                aria-label={labels.copyCss}
+              >
+                <KitIcon name="copy" useSprite />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <div class="tf-toolbar-group tf-toolbar-group--opentype toolbar-group toolbar-group--opentype">
+        <KitDropdownRoot class:list={['tf-opentype-menu', 'opentype-menu', classNames?.dropdownRoot]} data-role="ot-menu" data-ss-skip="1">
+          <KitDropdownTrigger
+            class:list={[
+              'tf-opentype-trigger',
+              'opentype-trigger',
+              classNames?.dropdownTrigger,
+              {
+                'tf-opentype-trigger--features-on': block.initialOpenType.hasCustomFeatures,
+                'opentype-trigger--features-on': block.initialOpenType.hasCustomFeatures,
+              },
+            ]}
+            data-role="ot-trigger"
+            controls={otPanelId}
+            value={labels.openTypeTrigger}
+            ariaLabel={labels.openTypeAria}
+            haspopup={undefined}
+          >
+            <span class="tf-opentype-trigger__label-full opentype-trigger__label-full">{labels.openTypeTrigger}</span>
+            <span class="tf-opentype-trigger__label-short opentype-trigger__label-short" aria-hidden="true">
+              {labels.openTypeCompact}
+            </span>
+          </KitDropdownTrigger>
+          <KitDropdownPanel
+            id={otPanelId}
+            class:list={['tf-opentype-panel', 'opentype-panel', classNames?.dropdownPanel]}
+            data-role="ot-panel"
+            role="group"
+            ariaLabel={labels.openTypeAria}
+          />
+        </KitDropdownRoot>
+      </div>
+      {position === 1 ? (
+        <span class="tf-sp-edit-hint sp-edit-hint" data-role="edit-hint" aria-hidden="true">
+          {labels.editHint}
+        </span>
+      ) : null}
+    </div>
+  </div>
+  {showAxes ? (
+    <div class="tf-toolbar-axes" role="group" aria-label={labels.axesLabel}>
+      {axes.map((axis) => {
+        const val = block.axisValues[axis.tag] ?? axis.default;
+        const axisId = `${idBase}-axis-${axis.tag}`;
+        return (
+          <label class="tf-axis-control" for={axisId}>
+            <span class="tf-axis-control__head">
+              <span>{axis.label} ({axis.tag})</span>
+              <output for={axisId} data-axis-output={axis.tag}>{val}</output>
+            </span>
+            <input
+              id={axisId}
+              type="range"
+              data-role="axis"
+              data-axis-tag={axis.tag}
+              min={String(axis.min)}
+              max={String(axis.max)}
+              step={String(axis.step ?? 1)}
+              value={String(val)}
+            />
+          </label>
+        );
+      })}
+    </div>
+  ) : null}
+  <span class="tf-sr-only" data-role="copy-status" role="status" aria-live="polite"></span>
+  <div
+    class="tf-specimen-editor specimen-editor tf-specimen-editor--static specimen-editor--static"
+    contenteditable="true"
+    spellcheck="false"
+    role="textbox"
+    dir={block.dir}
+    aria-multiline={block.mode === 'word' ? 'false' : 'true'}
+    aria-label={editorAriaLabel}
+    data-editor
+    data-mode={block.mode}
+    data-cols={String(block.columns)}
+    data-align={block.align}
+    data-writing-mode={block.writingMode}
+    data-fit={block.fit.enabled ? 'true' : 'false'}
+    data-prefit={prefit ? 'true' : undefined}
+    data-prefit-em={prefit ? String(prefit.em) : undefined}
+    data-fit-min={String(block.fit.min)}
+    data-fit-max={String(block.fit.max)}
+    data-fit-scale={String(block.fit.scale)}
+    data-weight={block.weightValue}
+    data-weight-set={String(block.weightSet)}
+    data-initial-lang={block.lang ?? ''}
+    data-ot-tags={block.featureTags.join(',')}
+    data-ot-off-tags={block.disabledFeatureTags.length > 0 ? block.disabledFeatureTags.join(',') : undefined}
+    data-ls-em={lsEm === null ? 'false' : 'true'}
+    lang={block.lang}
+    style={editorStyle}
+  >{block.text}</div>
+</type-specimen>

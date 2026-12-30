@@ -1,0 +1,21 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import '../../styles/tokens.css';
+import '../../styles/ui-controls.css';
+
+interface Props extends HTMLAttributes<'div'> {
+  id?: string;
+  class?: string;
+  selectPurpose?: string;
+}
+
+const { id, class: className, selectPurpose, ...rest } = Astro.props;
+---
+<div
+  id={id}
+  class:list={['tf-select', className]}
+  data-select-purpose={selectPurpose ?? undefined}
+  {...rest}
+>
+  <slot />
+</div>
