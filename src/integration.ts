@@ -28,6 +28,9 @@ export function typefaceKit(options: TypefaceKitIntegrationOptions = {}): AstroI
             },
             ...(splitOpentype
               ? {
+                  optimizeDeps: {
+                    include: ['opentype.js'],
+                  },
                   environments: {
                     client: {
                       build: {

@@ -7,7 +7,23 @@ import { BoundedCache } from './bounded-cache';
 import type { OtFont, VariableFontConfig } from './types';
 import { decodeFontBytesIfWoff2, type Woff2DecoderFn } from './woff2-decoder';
 
-const { parse } = opentype;
+type ParseFn = typeof opentype.parse;
+
+/**
+ * Resolves `opentype.parse` across ESM namespaces, CJS default interop, and raw
+ * UMD browser builds (e.g. Vite dev serving `opentype.js/dist/opentype.js`).
+ */
+export function resolveOpentypeParse(mod: unknown = opentype, globalObj: unknown = globalThis): ParseFn {
+  const m = mod as { parse?: unknown; default?: { parse?: unknown } } | null | undefined;
+  const g = globalObj as { opentype?: { parse?: unknown } } | null | undefined;
+  const fn = m?.parse ?? m?.default?.parse ?? g?.opentype?.parse;
+  if (typeof fn !== 'function') {
+    throw new Error(
+      'Unable to resolve opentype.parse(). In Vite/Astro dev, add "opentype.js" to vite.optimizeDeps.include.',
+    );
+  }
+  return fn as ParseFn;
+}
 
 const parsedFontCache = new BoundedCache<string, OtFont>(8);
 const inFlightLoads = new Map<string, Promise<OtFont>>();
@@ -88,7 +104,8 @@ export async function loadOpentypeFontAsync(
     if (!res.ok) throw new Error(`fetch ${url}: ${res.status}`);
     const raw = await res.arrayBuffer();
     const sfnt = await decodeFontBytesIfWoff2(raw, options?.decodeWoff2);
-    const font = parse(sfnt) as OtFont;
+    const parseFn = resolveOpentypeParse();
+    const font = parseFn(sfnt) as OtFont;
     parsedFontCache.set(url, font);
     return font;
   })();

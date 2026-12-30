@@ -89,4 +89,16 @@ describe('Web Component hardening', () => {
     expect(defined.get('my-glyphs')).toBe(GlyphInspectorElement);
     expect(registry.define).toHaveBeenCalledTimes(4);
   });
+
+  it('resolveOpentypeParse handles ESM, CJS default, and raw UMD browser global', async () => {
+    const { resolveOpentypeParse } = await import('../scripts/glyph-inspector/font-loading');
+    const esmParse = vi.fn();
+    const cjsParse = vi.fn();
+    const umdParse = vi.fn();
+
+    expect(resolveOpentypeParse({ parse: esmParse }, {})).toBe(esmParse);
+    expect(resolveOpentypeParse({ default: { parse: cjsParse } }, {})).toBe(cjsParse);
+    expect(resolveOpentypeParse({}, { opentype: { parse: umdParse } })).toBe(umdParse);
+    expect(() => resolveOpentypeParse({}, {})).toThrow(/optimizeDeps\.include/u);
+  });
 });
