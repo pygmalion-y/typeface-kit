@@ -4,6 +4,12 @@ All notable changes to `@pygmalion-y/typeface-kit` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-30
+
+### Changed
+- Redesigned `README.md` and added Simplified Chinese `README.zh-CN.md` (included in npm package `files`) with visual specimens, live badges, comparison table, and FAQ.
+- Added GitHub community health & citation metadata (`CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `CITATION.cff`) and expanded npm `keywords`.
+
 ## [0.1.1] - 2026-12-30
 
 ### Added
