@@ -44,14 +44,15 @@ interface AvarAxisSegmentMap {
   axisValueMaps: readonly { fromCoordinate: number; toCoordinate: number }[];
 }
 
-interface InternalOtGlyph extends OtGlyph {
+type InternalOtGlyph = OtGlyph & {
   points?: readonly TtfPoint[];
   isComposite?: boolean;
   components?: readonly TtfComponent[];
   _advanceWidth?: number;
-}
+};
 
-interface InternalVariableFont extends VariableOtFont {
+interface InternalVariableFont {
+  glyphs: { get: (i: number) => InternalOtGlyph | undefined };
   tables?: {
     fvar?: { axes?: readonly { tag: string; minValue: number; maxValue: number; defaultValue: number }[] };
     avar?: { axisSegmentMaps?: readonly AvarAxisSegmentMap[] };
@@ -61,7 +62,7 @@ interface InternalVariableFont extends VariableOtFont {
     };
     hvar?: unknown;
   };
-  variation?: VariableOtFont['variation'] & {
+  variation?: {
     process?: {
       getVariableAdjustment?: (
         gid: number,
@@ -521,7 +522,7 @@ export function variableGlyphOutline(
   const resolvedCoords: Record<string, number> =
     typeof coords === 'string' ? { [coords]: singleValue ?? 0 } : { ...coords };
 
-  const internalFont = font as InternalVariableFont;
+  const internalFont = font as unknown as InternalVariableFont;
   if (internalFont.tables?.gvar && base.points && base.points.length > 0) {
     const normalized = normalizeCoords(internalFont, resolvedCoords);
     if (normalized) {
