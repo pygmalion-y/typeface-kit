@@ -305,7 +305,7 @@ import {
 
 ## WOFF2 浏览器端解码（可选）
 
-在直连模式（`protection={{ enabled: false }}`）下，`.otf` 与 `.ttf` 字体默认通过 `opentype.js` 开箱解析。如果希望直接在浏览器中解析 `.woff2` 文件而无需额外提供 `.otf`，可在客户端启动时注册一次解码器（例如 `wawoff2`）：
+在直连模式（`protection={{ enabled: false }}`）下，`.otf`（CFF / CFF2）与 `.ttf`（TrueType / `gvar`）字体默认通过 `opentype.js` 开箱解析，并内置符合规范的 TrueType `gvar` + IUP 轮廓插值器，确保多轴 TrueType 可变字体（如 Inter Variable）不出现级联 IUP 畸变。如果希望直接在浏览器中解析 `.woff2` 文件而无需额外提供 `.otf`，可在客户端启动时注册一次解码器（例如 `wawoff2`）：
 
 ```ts
 import { registerWoff2Decoder } from '@pygmalion-y/typeface-kit';

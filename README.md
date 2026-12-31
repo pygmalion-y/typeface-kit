@@ -305,7 +305,7 @@ import {
 
 ## WOFF2 Client Decoding
 
-In direct mode (`protection={{ enabled: false }}`), `.otf` and `.ttf` fonts parse out of the box via `opentype.js`. To parse `.woff2` binaries directly in the browser without shipping uncompressed `.otf` files, register a pluggable decoder once on the client (e.g., `wawoff2`):
+In direct mode (`protection={{ enabled: false }}`), `.otf` (CFF / CFF2) and `.ttf` (TrueType / `gvar`) fonts parse out of the box via `opentype.js`, with a built-in spec-compliant TrueType `gvar` + IUP evaluator so multi-axis variable `.ttf` fonts (such as Inter Variable) render without cascading IUP distortion. To parse `.woff2` binaries directly in the browser without shipping uncompressed `.otf` files, register a pluggable decoder once on the client (e.g., `wawoff2`):
 
 ```ts
 import { registerWoff2Decoder } from '@pygmalion-y/typeface-kit';

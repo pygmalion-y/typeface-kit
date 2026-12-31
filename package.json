@@ -1,6 +1,6 @@
 {
   "name": "@pygmalion-y/typeface-kit",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Open-source Astro components, pure Web Components, and framework adapters (React, Vue, Svelte, Solid, CDN) for interactive typeface specimens and glyph inspectors with optional font-protection infrastructure.",
   "type": "module",
   "license": "MIT",

@@ -4,6 +4,11 @@ All notable changes to `@pygmalion-y/typeface-kit` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-30
+
+### Fixed
+- Replaced `opentype.js` 2.0.x's `gvar` variation transform in `<glyph-inspector>` (`variable-glyph.ts`) with a spec-compliant TrueType `gvar` tuple + IUP (Interpolation of Untouched Points) evaluator that interpolates every active tuple against the original un-varied contour points, accumulates floating-point deltas across all tuples (including composite glyphs, `avar` clamping, and intermediate regions), and rounds once at the end—fixing distorted outlines on multi-axis TrueType variable fonts such as Inter Variable (`wght` + `opsz`).
+
 ## [0.1.4] - 2026-12-30
 
 ### Changed
