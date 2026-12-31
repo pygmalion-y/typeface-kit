@@ -27,6 +27,9 @@
 ## 效果演示
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/specimen-demo.webp" alt="字体样本编辑器演示：展示 Hibana Regular 的短语、单词、段落模式、OpenType 特性切换与一键复制 CSS" width="100%" />
+</p>
+<p align="center">
   <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="字形检视器演示：展示 Hibana Regular 真实贝塞尔轮廓、控制柄、节点与字体度量线" width="100%" />
 </p>
 
@@ -38,8 +41,6 @@
 - **设计工作室与个人作品集** — 以零布局偏移（CLS）、开箱即用的暗色模式和一行引入的 Tailwind v4 / shadcn/ui 主题桥接呈现定制字体。
 - **设计系统与前端团队** — 用一套零框架绑定的组件库，在 Astro、React、Vue、Svelte、Solid 或纯静态 HTML 中统一维护品牌字体规范。
 
-> **实际案例：** 已在 [pygmalion.xyz](https://pygmalion.xyz/zh/typefaces/hibana) 上线，用于驱动交互式字体样本展示与字形轮廓检视。
-
 ## 核心组件与特性
 
 `@pygmalion-y/typeface-kit` 提供两个可组合、跨框架的 UI 核心组件，底层基于**双模式 Web Components**——在 Astro 中可对预渲染 HTML 进行原地渐进增强（零 CLS），在任意浏览器环境中也可独立自渲染。
@@ -47,7 +48,7 @@
 | 组件 | Astro 组件 | Web Component | 核心能力 |
 | --- | --- | --- | --- |
 | **字体样本编辑器** | `<Specimen />` | `<type-specimen>` | 实时试打与预设场景、可变字体 `fvar` 轴调节、对齐与书写方向切换、一键复制 CSS |
-| **字形检视器** | `<GlyphsInspector />` | `<glyph-inspector>` | 可搜索 Unicode 字形网格、自动识别 OpenType 特性与 `locl` 语言标签、可变轴滑块、贝塞尔轮廓与节点检视 |
+| **字形检视器** | `<GlyphsInspector />` | `<glyph-inspector>` | 可搜索 Unicode 字形网格、自动识别 OpenType 特性与 `locl` 语言标签、可变轴滑块、贝塞尔轮廓与节点检视、锁定字体度量比例画布与超宽字形柔和边缘渐隐 |
 
 - **零框架绑定** — 支持原生 Astro 组件、零依赖 Web Components、React / Vue / Svelte / Solid 轻量适配器，或单文件 CDN 引入。
 - **构建时字体自动解析** — 在 Astro 中省略 `<GlyphsInspector />` 的 `categories` 属性时，构建期会自动提取 Unicode 分组、OpenType 特性、`locl` 语言标签与全部 `fvar` 变体轴。

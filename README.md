@@ -27,6 +27,9 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
 ## See It in Action
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/specimen-demo.webp" alt="Interactive Type Specimen cycling through Phrase, Word, Paragraph, OpenType feature toggles, and Copy CSS states in Hibana Regular" width="100%" />
+</p>
+<p align="center">
   <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="Interactive Glyph Inspector cycling through Bézier outlines, control handles, and font metrics in Hibana Regular" width="100%" />
 </p>
 
@@ -38,8 +41,6 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
 - **Design studios & portfolio sites** showcasing custom typefaces with zero Cumulative Layout Shift (CLS), automatic dark mode, and one-line Tailwind v4 / shadcn/ui theming.
 - **Design-system & web teams** documenting brand typography across Astro, React, Vue, Svelte, Solid, or static HTML from a single zero-lock-in component kit.
 
-> **In production:** Used on [pygmalion.xyz](https://pygmalion.xyz/typefaces/hibana) to power live interactive typeface specimens and glyph inspection.
-
 ## What's Included
 
 `@pygmalion-y/typeface-kit` ships two composable, framework-agnostic UI primitives powered by **dual-mode Web Components**—enhancing pre-rendered Astro HTML in place (zero CLS) or self-rendering in any browser environment.
@@ -47,7 +48,7 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
 | Component | Astro | Web Component | Highlights |
 | --- | --- | --- | --- |
 | **Specimen** | `<Specimen />` | `<type-specimen>` | Live type tester, preset playgrounds, variable-font `fvar` axes, alignment & text direction toggles, one-click Copy CSS |
-| **Glyphs Inspector** | `<GlyphsInspector />` | `<glyph-inspector>` | Searchable Unicode glyph grid, auto-detected OpenType features & `locl` language pills, variable-axis sliders, Bézier outline & node inspection |
+| **Glyphs Inspector** | `<GlyphsInspector />` | `<glyph-inspector>` | Searchable Unicode glyph grid, auto-detected OpenType features & `locl` language pills, variable-axis sliders, Bézier outline & node inspection, locked font-metric canvas scale with soft edge fades on wide glyphs |
 
 - **Zero-lock-in architecture** — Use native Astro components, pure Web Components, thin React/Vue/Svelte/Solid adapters, or a single-file CDN script.
 - **Build-time font introspection** — Omit `categories` on `<GlyphsInspector />` in Astro and the kit automatically extracts Unicode blocks, OpenType features, `locl` scripts, and `fvar` axes.

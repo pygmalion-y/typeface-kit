@@ -87,8 +87,6 @@ export interface CanvasLayout {
 
 export interface CanvasLayoutOptions {
   compact?: boolean;
-  horizontalSpan?: { minX: number; maxX: number } | null;
-  verticalSpan?: { minY: number; maxY: number } | null;
 }
 
 export function computeCanvasLayout(
@@ -99,14 +97,8 @@ export function computeCanvasLayout(
 ): CanvasLayout {
   const compact = options?.compact ?? false;
   const band = computeMetricBandGeometry(height, compact);
-  const topBound =
-    compact && options?.verticalSpan
-      ? Math.max(m.ascender, options.verticalSpan.maxY)
-      : Math.max(m.ascender, m.boundsTop ?? m.ascender);
-  const bottomBound =
-    compact && options?.verticalSpan
-      ? Math.min(m.descender, options.verticalSpan.minY)
-      : Math.min(m.descender, m.boundsBottom ?? m.descender);
+  const topBound = Math.max(m.ascender, m.boundsTop ?? m.ascender);
+  const bottomBound = Math.min(m.descender, m.boundsBottom ?? m.descender);
   const padRatio = compact
     ? GLYPH_INSPECTOR_TUNING.verticalPaddingRatioCompact
     : GLYPH_INSPECTOR_TUNING.verticalPaddingRatio;
@@ -119,10 +111,11 @@ export function computeCanvasLayout(
     ? GLYPH_INSPECTOR_TUNING.horizontalFitPaddingCompact
     : GLYPH_INSPECTOR_TUNING.horizontalFitPaddingDesktop;
   let scale = verticalScale;
-  if (options?.horizontalSpan && width > 0) {
-    const spanUnits = Math.max(1, options.horizontalSpan.maxX - options.horizontalSpan.minX);
+  if (width > 0) {
+    const upm = Number.isFinite(m.unitsPerEm) && m.unitsPerEm > 0 ? m.unitsPerEm : 1000;
+    const refWidthUnits = Math.max(1, upm * GLYPH_INSPECTOR_TUNING.horizontalReferenceEmRatio);
     const availW = Math.max(1, width - 2 * padX);
-    scale = Math.min(verticalScale, availW / spanUnits);
+    scale = Math.min(verticalScale, availW / refWidthUnits);
   }
   const bandCenterY = (topPad + (height - bottomMargin)) / 2;
   const fontCenterY = (topBound + bottomBound) / 2;
@@ -159,21 +152,8 @@ export function renderGlyphCanvas(ctx: CanvasRenderingContext2D, input: RenderIn
   ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   const metrics = input.font ?? DEFAULT_FONT_METRICS;
-  const horizontalSpan =
-    input.font && input.glyph
-      ? {
-          minX: Math.min(0, input.glyph.xMin ?? 0),
-          maxX: Math.max(input.glyph.advanceWidth, input.glyph.xMax ?? input.glyph.advanceWidth),
-        }
-      : null;
-  const verticalSpan =
-    input.font && input.glyph && input.glyph.yMin != null && input.glyph.yMax != null
-      ? { minY: input.glyph.yMin, maxY: input.glyph.yMax }
-      : null;
   const layout = computeCanvasLayout(metrics, width, height, {
     compact: input.flags.compact,
-    horizontalSpan,
-    verticalSpan,
   });
 
   try {
@@ -184,6 +164,43 @@ export function renderGlyphCanvas(ctx: CanvasRenderingContext2D, input: RenderIn
     strokeVerticalMetricGuides(ctx, layout.lines, width, theme.bodyColor, safeDpr);
   }
   return layout.lines;
+}
+
+function applyHorizontalOverflowFade(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  fadeHeight: number,
+  overflowLeft: boolean,
+  overflowRight: boolean,
+  compact: boolean,
+): void {
+  if ((!overflowLeft && !overflowRight) || width <= 0 || fadeHeight <= 0) return;
+  if (typeof ctx.createLinearGradient !== 'function') return;
+  const rawFade = compact
+    ? GLYPH_INSPECTOR_TUNING.overflowEdgeFadeCompact
+    : GLYPH_INSPECTOR_TUNING.overflowEdgeFadeDesktop;
+  const fadeW = Math.min(rawFade, width * 0.25);
+  if (fadeW <= 0) return;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.globalAlpha = 1;
+  if (overflowLeft) {
+    const leftGrad = ctx.createLinearGradient(0, 0, fadeW, 0);
+    leftGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    leftGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = leftGrad;
+    ctx.fillRect(0, 0, fadeW, fadeHeight);
+  }
+  if (overflowRight) {
+    const rightStart = width - fadeW;
+    const rightGrad = ctx.createLinearGradient(rightStart, 0, width, 0);
+    rightGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    rightGrad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(rightStart, 0, fadeW, fadeHeight);
+  }
+  ctx.restore();
 }
 
 function drawGlyph(ctx: CanvasRenderingContext2D, input: RenderInput, layout: CanvasLayout, dpr: number): void {
@@ -200,12 +217,17 @@ function drawGlyph(ctx: CanvasRenderingContext2D, input: RenderInput, layout: Ca
     x = (width - (minX + maxX) * scale) / 2;
   }
 
+  const hasInk = glyph.xMin != null && glyph.xMax != null;
+
   if (!flags.showOutlines) {
     drawPathCommands(ctx, glyph.commands, x, yBaseline, scale, theme.bodyColor, null);
+    if (hasInk) {
+      const inkLeft = x + glyph.xMin! * scale;
+      const inkRight = x + glyph.xMax! * scale;
+      applyHorizontalOverflowFade(ctx, width, height, inkLeft < 0, inkRight > width, flags.compact);
+    }
     return;
   }
-
-  const hasInk = glyph.xMin != null && glyph.xMax != null;
   const lsb = Math.round(glyph.xMin ?? 0);
   const rsb = Math.round(glyph.advanceWidth - (glyph.xMax ?? glyph.advanceWidth));
   const advanceWidth = Math.round(glyph.advanceWidth);
@@ -256,4 +278,13 @@ function drawGlyph(ctx: CanvasRenderingContext2D, input: RenderInput, layout: Ca
       glyph.nodes,
     );
   }
+  const fadeHeight = Math.min(height, Math.max(0, layout.yMetricsBand + layout.metricTickHalfHeight + 1));
+  applyHorizontalOverflowFade(
+    ctx,
+    width,
+    fadeHeight,
+    x + minX * scale < 0,
+    x + maxX * scale > width,
+    flags.compact,
+  );
 }
