@@ -27,10 +27,10 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
 ## See It in Action
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/specimen-demo.webp" alt="Interactive Type Specimen cycling through Phrase, Word, Paragraph, OpenType feature toggles, and Copy CSS states in Hibana Regular" width="100%" />
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/specimen-demo.webp" alt="Live default UI of &lt;type-specimen&gt; scrubbing font size, toggling alignment, OpenType features, Copy CSS, and dark mode in Hibana Regular" width="100%" />
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="Interactive Glyph Inspector cycling through Bézier outlines, control handles, and font metrics in Hibana Regular" width="100%" />
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="Live default UI of &lt;glyph-inspector&gt; toggling Bézier outlines, inspecting glyphs, filtering search, and switching to dark mode in Hibana Regular" width="100%" />
 </p>
 
 > **Live production showcase:** Used on [pygmalion.xyz](https://pygmalion.xyz/typefaces/hibana) to power interactive typeface specimens and glyph inspection.
@@ -269,19 +269,20 @@ Kit styles live inside three dedicated CSS layers so your application styles ove
 
 ### Design Tokens & Dark Mode
 
-The default theme uses a zero-dependency shadcn/ui-inspired Zinc palette (including segmented Alignment and Columns `ToggleGroup` controls). Dark mode responds automatically to `prefers-color-scheme: dark`, `[data-theme='dark']`, and `.dark`.
+The default theme ships a zero-dependency **shadcn/ui (New York / Zinc)** aesthetic across every control: custom filled-track `<Slider>` inputs (driven by `--tf-range-progress`), `<Select>` menus with checkmarks, `<Toggle>` / `<Badge>` chips, `<Input>` search, segmented `ToggleGroup` controls, `shadow-xs` surfaces, and `--tf-ring` focus rings. Dark mode responds automatically to `prefers-color-scheme: dark`, `[data-theme='dark']`, and `.dark`.
 
 Override any `--tf-*` token in a higher-priority layer (e.g., `@layer features`):
 
 | Category | Example Tokens |
 | --- | --- |
-| **Surface & Ink** | `--tf-bg`, `--tf-ink`, `--tf-accent`, `--tf-border-40` |
+| **Surface & Ink** | `--tf-bg`, `--tf-ink`, `--tf-accent`, `--tf-muted`, `--tf-border-40` |
+| **Sliders & Elevation** | `--tf-slider-track`, `--tf-slider-range`, `--tf-slider-thumb-bg`, `--tf-slider-thumb-border`, `--tf-ring`, `--tf-shadow-xs` |
 | **Typography** | `--tf-font-ui` |
 | **Bézier Outlines** | `--tf-node-corner`, `--tf-node-smooth`, `--tf-node-handle` |
 
 ### Tailwind v4 & shadcn/ui Bridge
 
-Import the optional bridge stylesheet to map `--tf-*` tokens directly onto your live shadcn CSS variables (`--background`, `--foreground`, `--muted-foreground`, `--primary`, `--accent`, `--border`, `--input`, `--radius`):
+Import the optional bridge stylesheet to map `--tf-*` tokens directly onto your live shadcn CSS variables (`--background`, `--foreground`, `--muted`, `--muted-foreground`, `--primary`, `--accent`, `--border`, `--input`, `--ring`, `--radius`):
 
 ```ts
 import '@pygmalion-y/typeface-kit/styles/shadcn.css';

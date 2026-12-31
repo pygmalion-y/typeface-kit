@@ -1,4 +1,129 @@
 @layer typeface-kit.components {
+  /* ── Slider (shadcn/ui New York aesthetic, zero dependencies) ── */
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range'] {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: var(--tf-slider-thumb-size);
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+    outline: none;
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']::-webkit-slider-runnable-track {
+    height: var(--tf-slider-track-h);
+    border-radius: 9999px;
+    border: none;
+    background: linear-gradient(
+      to right,
+      var(--tf-slider-range) 0%,
+      var(--tf-slider-range) var(--tf-range-progress, 0%),
+      var(--tf-slider-track) var(--tf-range-progress, 0%),
+      var(--tf-slider-track) 100%
+    );
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--tf-slider-thumb-size);
+    height: var(--tf-slider-thumb-size);
+    margin-top: calc((var(--tf-slider-track-h) - var(--tf-slider-thumb-size)) / 2);
+    border-radius: 9999px;
+    border: 1.5px solid var(--tf-slider-thumb-border);
+    background-color: var(--tf-slider-thumb-bg);
+    box-shadow: var(--tf-shadow-sm);
+    box-sizing: border-box;
+    cursor: pointer;
+    transition:
+      box-shadow 0.15s var(--tf-ease-out),
+      transform 0.15s var(--tf-ease-out),
+      border-color 0.15s var(--tf-ease-out);
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']::-moz-range-track {
+    height: var(--tf-slider-track-h);
+    border-radius: 9999px;
+    border: none;
+    background-color: var(--tf-slider-track);
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']::-moz-range-progress {
+    height: var(--tf-slider-track-h);
+    border-radius: 9999px;
+    background-color: var(--tf-slider-range);
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']::-moz-range-thumb {
+    width: var(--tf-slider-thumb-size);
+    height: var(--tf-slider-thumb-size);
+    border-radius: 9999px;
+    border: 1.5px solid var(--tf-slider-thumb-border);
+    background-color: var(--tf-slider-thumb-bg);
+    box-shadow: var(--tf-shadow-sm);
+    box-sizing: border-box;
+    cursor: pointer;
+    transition:
+      box-shadow 0.15s var(--tf-ease-out),
+      transform 0.15s var(--tf-ease-out),
+      border-color 0.15s var(--tf-ease-out);
+  }
+
+  @media (hover: hover) {
+    :is(.tf-specimen-stack, .tf-gi-root) input[type='range']:not(:disabled):hover::-webkit-slider-thumb {
+      box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--tf-ring) 32%, transparent),
+        var(--tf-shadow-sm);
+    }
+
+    :is(.tf-specimen-stack, .tf-gi-root) input[type='range']:not(:disabled):hover::-moz-range-thumb {
+      box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--tf-ring) 32%, transparent),
+        var(--tf-shadow-sm);
+    }
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']:focus-visible::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--tf-ring) 52%, transparent),
+      var(--tf-shadow-sm);
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']:focus-visible::-moz-range-thumb {
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--tf-ring) 52%, transparent),
+      var(--tf-shadow-sm);
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']:not(:disabled):active::-webkit-slider-thumb {
+    transform: scale(1.06);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--tf-ring) 48%, transparent),
+      var(--tf-shadow-sm);
+  }
+
+  :is(.tf-specimen-stack, .tf-gi-root) input[type='range']:not(:disabled):active::-moz-range-thumb {
+    transform: scale(1.06);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--tf-ring) 48%, transparent),
+      var(--tf-shadow-sm);
+  }
+
+  @media (pointer: coarse) {
+    :is(.tf-specimen-stack, .tf-gi-root) input[type='range'] {
+      --tf-slider-thumb-size: 20px;
+      min-height: var(--tf-control-h-md);
+    }
+  }
+
+  /* ── Select & Dropdown (shadcn/ui SelectTrigger + SelectContent) ── */
   .tf-select {
     position: relative;
     display: inline-block;
@@ -6,7 +131,7 @@
   }
   @media (hover: hover) {
     .tf-select:hover {
-      color: var(--tf-accent);
+      color: var(--tf-inkslab);
     }
   }
   .tf-dropdown-trigger {
@@ -20,10 +145,13 @@
     color: var(--tf-ink);
     cursor: pointer;
     font: inherit;
+    font-weight: 500;
+    box-shadow: var(--tf-shadow-xs);
     transition:
-      border-color 0.2s var(--tf-ease-out),
-      color 0.2s var(--tf-ease-out),
-      background-color 0.2s var(--tf-ease-out);
+      border-color 0.16s var(--tf-ease-out),
+      color 0.16s var(--tf-ease-out),
+      background-color 0.16s var(--tf-ease-out),
+      box-shadow 0.16s var(--tf-ease-out);
   }
   @media (pointer: coarse) {
     .tf-dropdown-trigger::after {
@@ -49,7 +177,7 @@
   }
   .tf-select > .tf-select-trigger.tf-dropdown-trigger {
     display: flex;
-    gap: max(1rem, calc(var(--tf-dropdown-pill-gap) + 0.7rem));
+    gap: max(0.75rem, calc(var(--tf-dropdown-pill-gap) + 0.45rem));
   }
   .tf-select > .tf-select-trigger.tf-dropdown-trigger .tf-select-value {
     min-width: 0;
@@ -63,18 +191,22 @@
     align-self: center;
   }
   .tf-select > .tf-dropdown-trigger[aria-expanded='true'] {
-    border-color: var(--tf-accent);
-    color: var(--tf-accent);
+    border-color: var(--tf-ring);
+    background-color: var(--tf-accent-soft);
+    color: var(--tf-inkslab);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-ring) 25%, transparent);
   }
   @media (hover: hover) {
     .tf-select > .tf-dropdown-trigger[aria-expanded='false']:hover {
-      border-color: var(--tf-accent);
-      color: var(--tf-accent);
+      background-color: var(--tf-accent-soft);
+      border-color: var(--tf-border-50);
+      color: var(--tf-inkslab);
     }
   }
   .tf-dropdown-trigger:focus-visible {
-    outline: 2px solid var(--tf-accent);
-    outline-offset: 2px;
+    outline: none;
+    border-color: var(--tf-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-ring) 38%, transparent);
   }
   .tf-dropdown-panel {
     --_panel-pad-y: var(--tf-dropdown-padding);
@@ -82,14 +214,15 @@
     --_panel-gap: var(--tf-dropdown-gap);
     --_scroll-fade-h: 3rem;
     background: var(--tf-bg);
-    border: 1px solid var(--tf-border-50);
+    border: 1px solid var(--tf-border-15);
     border-radius: var(--tf-radius-panel);
     overflow: hidden;
     box-shadow: var(--tf-dropdown-shadow);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transform: translateY(-4px);
+    transform: translateY(-4px) scale(0.98);
+    transform-origin: top center;
     transition:
       opacity var(--tf-dropdown-duration) var(--tf-ease-out),
       visibility 0s linear var(--tf-panel-vis-delay, var(--tf-dropdown-duration)),
@@ -97,7 +230,7 @@
   }
   .tf-dropdown-panel[data-scrollable='true'] {
     scrollbar-width: thin;
-    scrollbar-color: var(--tf-border-40) transparent;
+    scrollbar-color: var(--tf-border-50) transparent;
   }
   .tf-dropdown-panel[data-scrollable='true'] .tf-select-option,
   .tf-dropdown-panel[data-scrollable='true'] .tf-dropdown-row {
@@ -112,10 +245,10 @@
     flex-shrink: 0;
     height: var(--_scroll-fade-h);
     margin-inline: calc(-1 * var(--_panel-pad-x));
-    font-size: 1.25rem;
+    font-size: 1rem;
     line-height: 1;
     font-feature-settings: 'cv01';
-    color: var(--tf-accent);
+    color: var(--tf-ink-60);
     pointer-events: none;
     user-select: none;
     opacity: 0;
@@ -187,6 +320,8 @@
   .tf-dropdown-panel .tf-dropdown-row {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
     min-height: var(--tf-control-h-row);
     width: 100%;
     margin: 0;
@@ -210,7 +345,17 @@
   .tf-select .tf-dropdown-panel .tf-dropdown-row {
     white-space: nowrap;
   }
-  .tf-dropdown-panel .tf-select-option[aria-selected='true'],
+  .tf-dropdown-panel .tf-select-option[aria-selected='true'] {
+    background-color: var(--tf-accent-soft);
+    color: var(--tf-inkslab);
+    font-weight: 500;
+  }
+  .tf-dropdown-panel .tf-select-option[aria-selected='true']::after {
+    content: '✓';
+    margin-inline-start: auto;
+    font-size: 0.8em;
+    color: var(--tf-accent);
+  }
   .tf-dropdown-panel .tf-select-option[aria-pressed='true'],
   .tf-dropdown-panel .tf-dropdown-row[aria-selected='true'],
   .tf-dropdown-panel .tf-dropdown-row[aria-pressed='true'] {
@@ -220,14 +365,16 @@
   @media (hover: hover) {
     .tf-dropdown-panel .tf-select-option:hover,
     .tf-dropdown-panel .tf-dropdown-row:hover {
-      background-color: var(--tf-accent);
-      color: var(--tf-bg);
+      background-color: var(--tf-accent-soft);
+      color: var(--tf-inkslab);
     }
   }
   .tf-dropdown-panel .tf-select-option:focus-visible,
   .tf-dropdown-panel .tf-dropdown-row:focus-visible {
-    outline: 2px solid var(--tf-accent);
-    outline-offset: 2px;
+    outline: none;
+    background-color: var(--tf-accent-soft);
+    color: var(--tf-inkslab);
+    box-shadow: inset 0 0 0 1.5px var(--tf-ring);
   }
   .tf-dropdown-columns {
     display: grid;
@@ -247,11 +394,12 @@
   }
   .tf-dropdown-group__title {
     font-family: var(--tf-font-ui);
-    font-size: var(--tf-text-xs);
+    font-size: 0.7rem;
+    font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--tf-ink-60);
-    padding: 0.2rem var(--tf-dropdown-row-pad-x) 0.3rem;
+    padding: 0.25rem var(--tf-dropdown-row-pad-x) 0.3rem;
     line-height: 1.2;
     user-select: none;
   }
@@ -275,7 +423,10 @@
   }
   .tf-select-arrow {
     display: inline-block;
+    font-size: 0.8em;
     line-height: 1;
+    color: var(--tf-ink-60);
+    opacity: 0.75;
     transform: rotate(180deg);
     transition: transform var(--tf-arrow-duration) var(--tf-ease-glide);
   }
@@ -287,7 +438,11 @@
   }
   .tf-select > .tf-dropdown-trigger[aria-expanded='true'] .tf-select-arrow {
     transform: rotate(0deg);
+    color: var(--tf-inkslab);
+    opacity: 1;
   }
+
+  /* ── Toggle Button (shadcn/ui Toggle variant="outline") ── */
   .tf-toggle {
     position: relative;
     display: inline-block;
@@ -295,7 +450,7 @@
   }
   @media (hover: hover) {
     .tf-toggle:hover {
-      color: var(--tf-accent);
+      color: var(--tf-inkslab);
     }
   }
   .tf-toggle__btn {
@@ -314,14 +469,17 @@
     cursor: pointer;
     font: inherit;
     font-size: var(--tf-control-text-md);
+    font-weight: 500;
     text-align: left;
     text-decoration: none;
     white-space: nowrap;
     user-select: none;
+    box-shadow: var(--tf-shadow-xs);
     transition:
-      border-color 0.2s var(--tf-ease-out),
-      color 0.2s var(--tf-ease-out),
-      background-color 0.2s var(--tf-ease-out);
+      border-color 0.16s var(--tf-ease-out),
+      color 0.16s var(--tf-ease-out),
+      background-color 0.16s var(--tf-ease-out),
+      box-shadow 0.16s var(--tf-ease-out);
   }
   .tf-toggle > .tf-toggle__btn {
     display: flex;
@@ -342,22 +500,26 @@
     white-space: nowrap;
   }
   @media (hover: hover) {
-    .tf-toggle:hover .tf-toggle__btn,
-    .tf-toggle__btn:hover {
-      border-color: var(--tf-accent);
-      color: var(--tf-accent);
+    .tf-toggle:hover .tf-toggle__btn:not([aria-pressed='true']),
+    .tf-toggle__btn:not([aria-pressed='true']):hover {
+      background-color: var(--tf-accent-soft);
+      border-color: var(--tf-border-50);
+      color: var(--tf-inkslab);
     }
   }
   .tf-toggle__btn:focus-visible {
-    outline: 2px solid var(--tf-accent);
-    outline-offset: 2px;
+    outline: none;
+    border-color: var(--tf-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-ring) 38%, transparent);
   }
   .tf-toggle__btn[aria-pressed='true'] {
     border-color: var(--tf-accent);
-    color: var(--tf-accent);
-    background-color: var(--tf-accent-soft);
+    color: var(--tf-bg);
+    background-color: var(--tf-accent);
   }
   @media (prefers-reduced-motion: reduce) {
+    :is(.tf-specimen-stack, .tf-gi-root) input[type='range']::-webkit-slider-thumb,
+    :is(.tf-specimen-stack, .tf-gi-root) input[type='range']::-moz-range-thumb,
     .tf-dropdown-trigger,
     .tf-dropdown-panel,
     .tf-dropdown-panel[data-scrollable='true']::before,

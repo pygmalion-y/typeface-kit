@@ -10,10 +10,16 @@
     --tf-inkslab: var(--foreground, #09090b);
     --tf-accent: var(--primary, #18181b);
     --tf-accent-soft: var(--accent, #f4f4f5);
+    --tf-muted: var(--muted, #f4f4f5);
+    --tf-ring: var(--ring, #a1a1aa);
     --tf-border-15: var(--border, #e4e4e7);
     --tf-border-40: var(--border, #e4e4e7);
     --tf-border-50: var(--input, #d4d4d8);
     --tf-border-soft: var(--border, #e4e4e7);
+    --tf-slider-track: var(--muted, #e4e4e7);
+    --tf-slider-range: var(--primary, #18181b);
+    --tf-slider-thumb-bg: var(--background, #ffffff);
+    --tf-slider-thumb-border: var(--primary, #18181b);
     --tf-control-radius: calc(var(--radius, 0.5rem) - 2px);
     --tf-radius-pill: calc(var(--radius, 0.5rem) - 2px);
     --tf-radius-panel: var(--radius, 0.5rem);

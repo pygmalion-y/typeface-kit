@@ -4,6 +4,7 @@
 import { parseVariableFontStyleToken } from '../../lib/font-weight-token';
 import { normalizeVariableAxes } from '../../lib/glyph-inspector-model';
 import type { VariableAxisConfig } from '../../types/font-source';
+import { syncRangeProgress } from '../ui/range-progress';
 import { createAxisDragPreviewScheduler } from './axis-drag-scheduler';
 import {
   IDLE_GESTURE,
@@ -122,6 +123,7 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
     if (axisSlider) {
       const nextStr = String(val);
       if (axisSlider.value !== nextStr) axisSlider.value = nextStr;
+      syncRangeProgress(axisSlider);
       if (axisSlider.getAttribute('aria-valuetext') !== label) axisSlider.setAttribute('aria-valuetext', label);
     }
     if (axisValueEl && roundedDisplay !== lastAxisUiValue) {
@@ -130,11 +132,14 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
     }
   };
 
+  syncRangeProgress(axisSlider);
+
   for (const slider of extraAxisSliders) {
     const tag = slider.dataset.axisTag?.trim();
     if (!tag) continue;
     const cfg = axisByTag.get(tag);
     if (!cfg) continue;
+    syncRangeProgress(slider);
     const readout = root.querySelector<HTMLElement>(`[data-axis-output="${tag}"]`);
     slider.addEventListener(
       'input',
@@ -143,6 +148,7 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
         if (!Number.isFinite(raw)) return;
         const clamped = quantizeAxisValue(raw, cfg, false);
         coords[tag] = clamped;
+        syncRangeProgress(slider);
         const label = String(Number(clamped.toFixed(2)));
         slider.setAttribute('aria-valuetext', label);
         if (readout) readout.textContent = label;
@@ -218,6 +224,7 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
     axisSlider.addEventListener(
       'input',
       () => {
+        syncRangeProgress(axisSlider);
         const v = sliderValue();
         if (v == null) return;
         if (sliderDragging) axisDragPreview.schedulePreview(v);

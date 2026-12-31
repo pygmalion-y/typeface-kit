@@ -27,10 +27,10 @@
 ## 效果演示
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/specimen-demo.webp" alt="字体样本编辑器演示：展示 Hibana Regular 的短语、单词、段落模式、OpenType 特性切换与一键复制 CSS" width="100%" />
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/specimen-demo.webp" alt="&lt;type-specimen&gt; 真实默认 UI 演示：展示 Hibana Regular 的字号滑块调节、对齐切换、OpenType 特性面板、复制 CSS 与暗色模式" width="100%" />
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="字形检视器演示：展示 Hibana Regular 真实贝塞尔轮廓、控制柄、节点与字体度量线" width="100%" />
+  <img src="https://raw.githubusercontent.com/pygmalion-y/typeface-kit/main/screenshots/glyph-inspector-demo.webp" alt="&lt;glyph-inspector&gt; 真实默认 UI 演示：展示 Hibana Regular 的贝塞尔轮廓切换、字形检视、搜索筛选与暗色模式" width="100%" />
 </p>
 
 > **线上实际案例：** 已在 [pygmalion.xyz](https://pygmalion.xyz/zh/typefaces/hibana) 上线，用于驱动交互式字体样本展示与字形轮廓检视。
@@ -269,19 +269,20 @@ sp.destroy();
 
 ### 设计令牌与暗色模式
 
-默认主题采用零依赖的 Zinc 中性色板（灵感源自 shadcn/ui，对齐与分栏控件使用 `ToggleGroup` 分段样式）。暗色模式开箱支持 `prefers-color-scheme: dark`、`[data-theme='dark']` 与 `.dark`。
+默认主题内置零依赖的 **shadcn/ui（New York / Zinc）** 视觉风格，覆盖全部交互控件：自定义填充轨道 `<Slider>`（由 `--tf-range-progress` 驱动）、带勾选标记的 `<Select>` 下拉菜单、`<Toggle>` / `<Badge>` 胶囊、`<Input>` 搜索框、`ToggleGroup` 分段控件、`shadow-xs` 微阴影以及 `--tf-ring` 焦点环。暗色模式开箱支持 `prefers-color-scheme: dark`、`[data-theme='dark']` 与 `.dark`。
 
 在更高优先级的层（如 `@layer features`）中覆盖 `--tf-*` 令牌即可定制视觉风格：
 
 | 类别 | 常用令牌 |
 | --- | --- |
-| **背景、前景与边框** | `--tf-bg`, `--tf-ink`, `--tf-accent`, `--tf-border-40` |
+| **背景、前景与边框** | `--tf-bg`, `--tf-ink`, `--tf-accent`, `--tf-muted`, `--tf-border-40` |
+| **滑块与层级** | `--tf-slider-track`, `--tf-slider-range`, `--tf-slider-thumb-bg`, `--tf-slider-thumb-border`, `--tf-ring`, `--tf-shadow-xs` |
 | **界面字体** | `--tf-font-ui` |
 | **贝塞尔轮廓与节点** | `--tf-node-corner`, `--tf-node-smooth`, `--tf-node-handle` |
 
 ### Tailwind v4 与 shadcn/ui 变量桥接
 
-如果项目使用 Tailwind v4 + shadcn/ui，引入桥接样式表即可直接继承 `--background`、`--foreground`、`--muted-foreground`、`--primary`、`--accent`、`--border`、`--input`、`--radius` 等实时变量：
+如果项目使用 Tailwind v4 + shadcn/ui，引入桥接样式表即可直接继承 `--background`、`--foreground`、`--muted`、`--muted-foreground`、`--primary`、`--accent`、`--border`、`--input`、`--ring`、`--radius` 等实时变量：
 
 ```ts
 import '@pygmalion-y/typeface-kit/styles/shadcn.css';

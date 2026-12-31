@@ -15,6 +15,7 @@ import {
   type OpenTypeFeatureState,
 } from '../../lib/specimen-editor';
 import { emitKitEvent } from '../../types/events';
+import { syncRangeProgress } from '../ui/range-progress';
 import { initKitSelect } from '../ui/select';
 import { cancelFit, FIT_SCALE_VAR, scheduleFit, type FitRequest } from './fit';
 import { OpenTypeController } from './opentype-controller';
@@ -242,6 +243,12 @@ class SpecimenBlock implements SpecimenRuntimeHost {
 
     this.bind();
     if (!lsAuthoredInEm) this.renderMetrics();
+    else {
+      syncRangeProgress(this.lhInput);
+      syncRangeProgress(this.lsInput);
+    }
+    syncRangeProgress(this.sizeInput);
+    for (const input of this.axisInputs) syncRangeProgress(input);
     this.renderSize();
     this.queueFit();
     registerSpecimenBlock(this.host, this);
@@ -308,6 +315,7 @@ class SpecimenBlock implements SpecimenRuntimeHost {
         const val = Number(input.value);
         if (!tag || !Number.isFinite(val)) return;
         this.state.axes[tag] = val;
+        syncRangeProgress(input);
         if (tag === 'wght') this.state.fontWeight = String(Math.round(val));
         const readout = this.host.querySelector<HTMLElement>(`[data-axis-output="${tag}"]`);
         if (readout) readout.textContent = String(Number(val.toFixed(2)));
@@ -390,7 +398,10 @@ class SpecimenBlock implements SpecimenRuntimeHost {
         if ('wght' in this.state.axes) {
           this.state.axes.wght = Number(weight) || this.state.axes.wght;
           const wInput = this.axisInputs.find((i) => i.dataset.axisTag === 'wght');
-          if (wInput) wInput.value = String(this.state.axes.wght);
+          if (wInput) {
+            wInput.value = String(this.state.axes.wght);
+            syncRangeProgress(wInput);
+          }
           const readout = this.host.querySelector<HTMLElement>('[data-axis-output="wght"]');
           if (readout) readout.textContent = String(this.state.axes.wght);
           this.renderAxes();
@@ -524,6 +535,7 @@ class SpecimenBlock implements SpecimenRuntimeHost {
     const nextMax = String(max);
     if (this.sizeInput.min !== nextMin) this.sizeInput.min = nextMin;
     if (this.sizeInput.max !== nextMax) this.sizeInput.max = nextMax;
+    syncRangeProgress(this.sizeInput);
   }
 
   private syncSizeBounds(inlineWidth: number): void {
@@ -548,6 +560,7 @@ class SpecimenBlock implements SpecimenRuntimeHost {
   private setRange(input: HTMLInputElement, value: number, label: string, readout: HTMLElement | null): void {
     const next = String(value);
     if (input.value !== next && Number(input.value) !== value) input.value = next;
+    syncRangeProgress(input);
     if (readout && readout.textContent !== label) readout.textContent = label;
     if (input.getAttribute('aria-valuetext') !== label) input.setAttribute('aria-valuetext', label);
   }

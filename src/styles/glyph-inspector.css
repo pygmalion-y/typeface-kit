@@ -66,17 +66,25 @@
     max-width: 22rem;
     min-height: var(--tf-control-h-md);
     padding: var(--tf-control-pad-y-sm) var(--tf-control-pad-x-md);
-    border: 1px solid var(--tf-border-40);
-    border-radius: var(--tf-radius-pill);
+    border: 1px solid var(--tf-border-50);
+    border-radius: var(--tf-control-radius);
     background: var(--tf-bg);
     color: var(--tf-ink);
     font: inherit;
-    font-size: var(--tf-text-xs);
+    font-size: var(--tf-text-sm);
+    box-shadow: var(--tf-shadow-xs);
     box-sizing: border-box;
+    transition:
+      border-color 0.16s var(--tf-ease-out),
+      box-shadow 0.16s var(--tf-ease-out);
+  }
+  .tf-gi-root .tf-gi-search::placeholder {
+    color: var(--tf-ink-30);
   }
   .tf-gi-root .tf-gi-search:focus-visible {
-    outline: 2px solid var(--tf-accent);
-    outline-offset: 2px;
+    outline: none;
+    border-color: var(--tf-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-ring) 38%, transparent);
   }
   .tf-gi-root .tf-gi-empty {
     margin: 0;
@@ -98,12 +106,12 @@
   .tf-gi-root .tf-gi-category-title {
     margin: 0;
     font-family: var(--tf-font-ui);
-    font-size: var(--tf-text-base);
-    font-weight: 400;
-    line-height: 1.5;
+    font-size: var(--tf-text-sm);
+    font-weight: 500;
+    line-height: 1.4;
     letter-spacing: -0.01em;
-    color: var(--tf-ink);
-    padding-bottom: 1rem;
+    color: var(--tf-ink-60);
+    padding-bottom: 0.75rem;
   }
   .tf-gi-root .tf-gi-grid {
     display: grid;
@@ -426,8 +434,10 @@
     align-items: center;
     gap: 0.6rem;
     padding: 0.75rem 1rem;
+    border: 1px solid var(--tf-border-15);
     border-radius: var(--tf-radius-panel);
-    background: rgb(from var(--tf-bg) r g b / 88%);
+    background: rgb(from var(--tf-bg) r g b / 92%);
+    box-shadow: var(--tf-dropdown-shadow);
     text-align: center;
     font-family: var(--tf-font-ui);
     font-size: var(--tf-text-sm);
@@ -496,49 +506,57 @@
     align-items: center;
     gap: 0.5rem;
     font-family: var(--tf-font-ui);
-    font-size: 0.95rem;
+    font-size: var(--tf-text-xs);
+    font-weight: 500;
     color: var(--tf-ink);
   }
   .tf-gi-root .tf-gi-axis-labels > output {
     margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--tf-ink-60);
   }
   .tf-gi-root .tf-gi-variant-chip {
     position: relative;
     display: inline-flex;
     align-items: center;
-    height: 1.35rem;
-    padding: 0 0.45rem;
-    border: 1px solid var(--tf-border-40);
+    height: 1.4rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--tf-border-50);
     border-radius: var(--tf-radius-pill);
     background: var(--tf-bg);
     color: var(--tf-ink-60);
     font-family: var(--tf-font-ui);
-    font-size: 0.78rem;
+    font-size: 0.72rem;
+    font-weight: 500;
     line-height: 1;
     white-space: nowrap;
+    box-shadow: var(--tf-shadow-xs);
     cursor: pointer;
     transition:
       border-color 0.15s var(--tf-ease-out),
       color 0.15s var(--tf-ease-out),
-      background-color 0.15s var(--tf-ease-out);
+      background-color 0.15s var(--tf-ease-out),
+      box-shadow 0.15s var(--tf-ease-out);
   }
   .tf-gi-root .tf-gi-variant-chip[hidden] {
     display: none;
   }
   @media (hover: hover) {
-    .tf-gi-root .tf-gi-variant-chip:hover {
-      border-color: var(--tf-accent);
-      color: var(--tf-accent);
+    .tf-gi-root .tf-gi-variant-chip:not([aria-pressed='true']):hover {
+      border-color: var(--tf-border-50);
+      color: var(--tf-inkslab);
+      background-color: var(--tf-accent-soft);
     }
   }
   .tf-gi-root .tf-gi-variant-chip[aria-pressed='true'] {
     border-color: var(--tf-accent);
-    color: var(--tf-accent);
-    background-color: var(--tf-accent-soft);
+    color: var(--tf-bg);
+    background-color: var(--tf-accent);
   }
   .tf-gi-root .tf-gi-variant-chip:focus-visible {
-    outline: 2px solid var(--tf-accent);
-    outline-offset: 2px;
+    outline: none;
+    border-color: var(--tf-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-ring) 38%, transparent);
   }
   @media (pointer: coarse) {
     .tf-gi-root .tf-gi-variant-chip::after {
@@ -557,13 +575,15 @@
   .tf-gi-root .tf-gi-axis-breakpoints {
     position: absolute;
     inset: 0;
+    z-index: 0;
     pointer-events: none;
   }
   .tf-gi-root .tf-gi-breakpoint-tick {
     position: absolute;
     top: 50%;
-    width: 1px;
-    height: 8px;
+    width: 1.5px;
+    height: 10px;
+    border-radius: 1px;
     transform: translate(-50%, -50%);
     background: var(--tf-border-50);
     transition: background-color 0.15s var(--tf-ease-out);
@@ -572,6 +592,8 @@
     background: var(--tf-accent);
   }
   .tf-gi-root .tf-gi-axis-scrubber input[type='range'] {
+    position: relative;
+    z-index: 1;
     display: block;
     width: 100%;
     margin: 0;
@@ -581,22 +603,9 @@
       --gi-thumb-r: 10px;
     }
     .tf-gi-root .tf-gi-axis-scrubber input[type='range'] {
+      --tf-slider-thumb-size: 20px;
       min-height: var(--tf-control-h-md);
     }
-    .tf-gi-root .tf-gi-axis-scrubber input[type='range']::-webkit-slider-thumb {
-      width: 20px;
-      height: 20px;
-      margin-top: -9.5px;
-    }
-    .tf-gi-root .tf-gi-axis-scrubber input[type='range']::-moz-range-thumb {
-      width: 20px;
-      height: 20px;
-    }
-  }
-  .tf-gi-root .tf-gi-axis-scrubber input[type='range']:focus-visible {
-    outline: 2px solid var(--tf-accent);
-    outline-offset: 4px;
-    border-radius: 2px;
   }
   @media only screen and (min-width: 768px) and (max-width: 1024px) and (orientation: landscape) {
     .tf-gi-root .tf-gi-row {
@@ -888,16 +897,8 @@
         --gi-thumb-r: 9px;
       }
       .tf-gi-root .tf-gi-axis-scrubber input[type='range'] {
+        --tf-slider-thumb-size: 18px;
         min-height: 28px;
-      }
-      .tf-gi-root .tf-gi-axis-scrubber input[type='range']::-webkit-slider-thumb {
-        width: 18px;
-        height: 18px;
-        margin-top: -8.5px;
-      }
-      .tf-gi-root .tf-gi-axis-scrubber input[type='range']::-moz-range-thumb {
-        width: 18px;
-        height: 18px;
       }
     }
     .tf-gi-root .tf-gi-canvas-wrapper {

@@ -4,6 +4,13 @@ All notable changes to `@pygmalion-y/typeface-kit` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-30
+
+### Changed
+- Upgraded the zero-dependency default UI to a deeper **shadcn/ui (New York / Zinc)** aesthetic across `<type-specimen>` and `<glyph-inspector>`: custom filled-track `<Slider>` controls (synced via vanilla JS `--tf-range-progress`), `<Select>` triggers/popovers with right-aligned checkmarks, `<Toggle>` / `<Badge>` chips, `<Input>` glyph search, segmented `ToggleGroup` pills, `shadow-xs` surfaces, and `--tf-ring` focus rings.
+- Added `--tf-muted`, `--tf-ring`, `--tf-shadow-xs`, `--tf-shadow-sm`, and `--tf-slider-*` (`track-h`, `thumb-size`, `track`, `range`, `thumb-bg`, `thumb-border`) tokens in `styles/tokens.css`, and mapped `--muted`, `--ring`, and slider tokens inside `styles/shadcn.css`.
+- Redesigned README and social preview assets (`screenshots/social-preview.png`, `screenshots/specimen-demo.webp`, `screenshots/glyph-inspector-demo.webp`) captured live from the real default UI with zero mockups.
+
 ## [0.1.3] - 2026-12-30
 
 ### Added
