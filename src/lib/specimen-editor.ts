@@ -27,7 +27,10 @@ export function normalizeExclusiveFeatures(
 ): Set<string> {
   const out = new Set<string>();
   for (const tag of tags) {
-    if (resolveExclusiveFeatureConflicts(out, tag, exclusiveMap).length === 0) out.add(tag);
+    for (const conflict of resolveExclusiveFeatureConflicts(out, tag, exclusiveMap)) {
+      out.delete(conflict);
+    }
+    out.add(tag);
   }
   return out;
 }

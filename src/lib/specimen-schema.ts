@@ -21,7 +21,58 @@ export const typefaceOpenTypeFeatureGroupSchema = z.object({
   options: z.array(typefaceOpenTypeFeatureOptionSchema).min(1),
 });
 
+export const specimenChromeModeSchema = z.enum(['visible', 'shy', 'floating', 'none']);
+export type SpecimenChromeMode = z.infer<typeof specimenChromeModeSchema>;
+
+export const specimenDensitySchema = z.enum(['comfortable', 'compact']);
+export type SpecimenDensity = z.infer<typeof specimenDensitySchema>;
+
+export const specimenSyncFieldSchema = z.enum([
+  'text',
+  'weight',
+  'size',
+  'lineHeight',
+  'letterSpacing',
+  'axes',
+  'features',
+  'align',
+  'theme',
+]);
+export type SpecimenSyncField = z.infer<typeof specimenSyncFieldSchema>;
+
+export const specimenUrlSyncSchema = z.union([z.literal(false), z.enum(['hash', 'query'])]);
+export type SpecimenUrlSyncMode = z.infer<typeof specimenUrlSyncSchema>;
+
+export const specimenColorSwatchSchema = z.object({
+  label: z.string().min(1),
+  fg: z.string().min(1),
+  bg: z.string().min(1),
+});
+export type SpecimenColorSwatch = z.infer<typeof specimenColorSwatchSchema>;
+
+export const specimenTextPresetSchema = z.object({
+  label: z.string().min(1),
+  text: z.string(),
+  lang: z.string().optional(),
+  dir: z.enum(['ltr', 'rtl', 'auto']).optional(),
+});
+export type SpecimenTextPreset = z.infer<typeof specimenTextPresetSchema>;
+
 export const specimenToolbarOptionsSchema = z.object({
+  /** Show the weight/style selector (default `true`). */
+  weight: z.boolean().optional(),
+  /** Show the font-size slider (default `true`). */
+  size: z.boolean().optional(),
+  /** Show the line-height slider (default `true`). */
+  lineHeight: z.boolean().optional(),
+  /** Show the letter-spacing slider (default `true`). */
+  letterSpacing: z.boolean().optional(),
+  /** Show alignment buttons (default `true`). */
+  align: z.boolean().optional(),
+  /** Show column count buttons on phrase/paragraph modes (default `true`). */
+  columns: z.boolean().optional(),
+  /** Show the OpenType features dropdown (default `true`). */
+  openType: z.boolean().optional(),
   /** Show sliders for detected/declared variable axes (beyond the static weight dropdown). */
   axes: z.boolean().optional(),
   /** Show the Align Right button alongside Left/Center. */
@@ -36,6 +87,14 @@ export const specimenToolbarOptionsSchema = z.object({
   reset: z.boolean().optional(),
   /** Show a Copy CSS snippet button. */
   copyCss: z.boolean().optional(),
+  /** Optional curated foreground/background color swatch chips. */
+  swatches: z.array(specimenColorSwatchSchema).optional(),
+  /** Optional sample-text preset selector. */
+  presets: z.array(specimenTextPresetSchema).optional(),
+  /** Show an "Affect all blocks" sync toggle when `syncGroup` is configured. */
+  syncToggle: z.boolean().optional(),
+  /** Show a compact "More" toggle on `< 768px` viewports exposing hidden sliders & layout actions. */
+  mobileDrawer: z.boolean().optional(),
 });
 
 export type SpecimenToolbarOptions = z.infer<typeof specimenToolbarOptionsSchema>;
@@ -71,6 +130,10 @@ const specimenBlockStyleFields = {
   inkPadding: z.string().optional(),
   /** Hide this specimen block below the mobile breakpoint (767px). */
   hideOnMobile: z.boolean().optional(),
+  /** Override chrome visibility mode for this block (`visible` | `shy` | `floating` | `none`). */
+  chrome: specimenChromeModeSchema.optional(),
+  /** Override control density for this block (`comfortable` | `compact`). */
+  density: specimenDensitySchema.optional(),
 };
 
 const specimenModeDefaultsSchema = z.object(specimenBlockStyleFields);
@@ -90,6 +153,12 @@ export const specimenSectionSchema = z.object({
   omitLabelColumn: z.boolean().optional(),
   fontFamily: z.string().optional(),
   textTrim: z.boolean().optional(),
+  chrome: specimenChromeModeSchema.optional(),
+  density: specimenDensitySchema.optional(),
+  syncGroup: z.string().min(1).optional(),
+  syncFields: z.array(specimenSyncFieldSchema).optional(),
+  syncUrl: specimenUrlSyncSchema.optional(),
+  syncUrlPrefix: z.string().min(1).optional(),
   placeholder: z.string(),
   weightOptions: z.array(typefaceWeightOptionSchema).optional(),
   opentypeFeatureGroups: z.array(typefaceOpenTypeFeatureGroupSchema).optional(),

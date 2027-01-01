@@ -403,10 +403,10 @@
     line-height: 1.2;
     user-select: none;
   }
-  .tf-dropdown-option--italic {
+  .tf-dropdown-panel .tf-select-option.tf-dropdown-option--italic {
     font-style: italic;
   }
-  :lang(zh) .tf-dropdown-option--italic {
+  :lang(zh) .tf-dropdown-panel .tf-select-option.tf-dropdown-option--italic {
     font-style: normal;
   }
   @media (max-width: 479px) {

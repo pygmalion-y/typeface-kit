@@ -1,11 +1,17 @@
 /**
- * Reference-counted runtime for `<type-specimen>` blocks.
+ * Reference-counted runtime for `<type-specimen>` blocks, including shared interaction,
+ * resize observation, font-load refitting, and cross-block `sync-group` state propagation.
  */
+import type { SpecimenSyncField } from '../../lib/specimen-schema';
+import type { SpecimenStateSnapshot } from '../../types/events';
 import { scheduleFitAll, type FitHost } from './fit';
 
 export interface SpecimenRuntimeHost extends FitHost {
   setActive(active: boolean): void;
   handleResize(inlineSize: number): void;
+  getSyncGroup(): string | null;
+  isSyncEnabled(): boolean;
+  applySyncedState(snapshot: SpecimenStateSnapshot, fields: ReadonlySet<SpecimenSyncField>): void;
 }
 
 const blocks = new Set<SpecimenRuntimeHost>();
@@ -15,6 +21,7 @@ let activeBlock: SpecimenRuntimeHost | null = null;
 let sharedResizeObserver: ResizeObserver | null = null;
 let runtimeGeneration = 0;
 let stopRuntime: (() => void) | null = null;
+let syncingDepth = 0;
 
 function onInteract(event: Event): void {
   const target = event.target;
@@ -95,5 +102,28 @@ export function markSpecimenStackEdited(host: Element): void {
   const stack = host.closest('.tf-specimen-stack');
   if (stack && stack.getAttribute('data-specimen-edited') !== 'true') {
     stack.setAttribute('data-specimen-edited', 'true');
+  }
+}
+
+/**
+ * Broadcasts state changes from `sender` to all other registered blocks in the same `syncGroup`
+ * whose sync toggle is enabled. Protected against re-entrant broadcast loops.
+ */
+export function broadcastSpecimenSync(
+  sender: SpecimenRuntimeHost,
+  group: string,
+  snapshot: SpecimenStateSnapshot,
+  fields: ReadonlySet<SpecimenSyncField>,
+): void {
+  if (syncingDepth > 0 || !group || fields.size === 0) return;
+  syncingDepth += 1;
+  try {
+    for (const peer of blocks) {
+      if (peer === sender) continue;
+      if (peer.getSyncGroup() !== group || !peer.isSyncEnabled()) continue;
+      peer.applySyncedState(snapshot, fields);
+    }
+  } finally {
+    syncingDepth -= 1;
   }
 }

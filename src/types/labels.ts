@@ -39,6 +39,12 @@ export interface SpecimenLabels {
   resetText: string;
   copyCss: string;
   cssCopied: string;
+  presetsLabel: string;
+  swatchesLabel: string;
+  swatchReset: string;
+  syncAllLabel: string;
+  mobileMoreLabel: string;
+  editValueAria: string;
   /** Template supporting `{position}` and `{total}`. */
   editorAriaTemplate: string;
   /** Template supporting `{prefix}` and `{value}`. */
@@ -120,6 +126,12 @@ export const DEFAULT_SPECIMEN_LABELS: SpecimenLabels = {
   resetText: 'Reset text',
   copyCss: 'Copy CSS',
   cssCopied: 'CSS copied',
+  presetsLabel: 'Sample text',
+  swatchesLabel: 'Color palette',
+  swatchReset: 'Default colors',
+  syncAllLabel: 'Sync all blocks',
+  mobileMoreLabel: 'More controls',
+  editValueAria: 'Edit value',
   editorAriaTemplate: 'Editable specimen {position} of {total}',
   weightAriaTemplate: '{prefix}: {value}',
 };
@@ -159,6 +171,12 @@ export const ZH_CN_SPECIMEN_LABELS: SpecimenLabels = {
   resetText: '重置文本',
   copyCss: '复制 CSS',
   cssCopied: '已复制 CSS',
+  presetsLabel: '示例文本',
+  swatchesLabel: '配色预设',
+  swatchReset: '默认配色',
+  syncAllLabel: '同步所有样张',
+  mobileMoreLabel: '更多控制',
+  editValueAria: '编辑数值',
   editorAriaTemplate: '可编辑样张（第 {position} / {total} 段）',
   weightAriaTemplate: '{prefix}：{value}',
 };

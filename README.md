@@ -18,7 +18,7 @@ Ship a foundry-grade font tester and glyph viewer in Astro, React, Vue, Svelte, 
 
 **English** · [简体中文](./README.zh-CN.md)
 
-[Demo](#see-it-in-action) · [Features](#whats-included) · [Why typeface-kit](#why-typeface-kit) · [Quick Start](#quick-start) · [Frameworks](#framework-adapters--imperative-api) · [Styling](#styling-css-layers--dark-mode) · [Protection](#font-protection-optional) · [FAQ](#faq)
+[Demo](#see-it-in-action) · [Features](#whats-included) · [Quick Start](#quick-start) · [Customization](#customization-slots--multi-specimen-sync) · [Frameworks](#framework-adapters--imperative-api) · [Styling](#styling-css-layers--dark-mode) · [Protection](#font-protection-optional) · [FAQ](#faq)
 
 </div>
 
@@ -246,9 +246,32 @@ sp.destroy();
 
 </details>
 
+## Customization, Slots & Multi-Specimen Sync
+
+`<Specimen />` and `<type-specimen>` support layout presets, granular toolbar composition, Light DOM slots, multi-specimen sync, URL state persistence, and an imperative API:
+
+- **Chrome & density** — Set `chrome` to `'visible'` (default), `'shy'` (hover/focus reveal), `'floating'` (sticky bottom bar), or `'none'` (headless), and `density` to `'comfortable'` or `'compact'`.
+- **Granular toolbar controls** — Toggle any built-in control independently via `toolbar` (`weight`, `size`, `lineHeight`, `letterSpacing`, `align`, `columns`, `openType`, `swatches`, `presets`, `syncToggle`, `mobileDrawer`). Click any numeric slider readout to type an exact value.
+- **Light DOM slots** — Inject custom buttons, badges, or captions via `toolbar-start`, `toolbar-end`, and `after-editor` slots (in Astro `<Specimen />` or `<div data-slot="toolbar-end">` inside `<type-specimen>`).
+- **Multi-specimen sync & shareable URLs** — Give multiple specimens the same `syncGroup` (and optional `syncFields`) to broadcast live edits across testers, or enable `syncUrl: 'hash' | 'query'` for shareable specimen links.
+- **Imperative API** — Call `el.getState()`, `el.setState(patch)`, `el.setText(text)`, `el.setAxis(tag, value)`, `el.toggleFeature(tag)`, `el.setSwatch(swatch)`, `el.reset()`, and `el.getCss()` directly on `<type-specimen>`.
+
+```html
+<type-specimen
+  font-family="MyDisplay"
+  chrome="shy"
+  density="compact"
+  sync-group="hero"
+  sync-url="hash"
+  text="Typography"
+>
+  <a data-slot="toolbar-end" href="/license">Buy License</a>
+</type-specimen>
+```
+
 ## Custom Events
 
-Both elements emit bubbling, Shadow-DOM-composed `CustomEvent`s:
+Both elements emit bubbling, Shadow-DOM-composed `CustomEvent`s (`tf-change` includes `source: 'user' | 'sync' | 'api'` and active `swatch`):
 
 | Element | Events |
 | --- | --- |
@@ -269,7 +292,7 @@ Kit styles live inside three dedicated CSS layers so your application styles ove
 
 ### Design Tokens & Dark Mode
 
-The default theme ships a zero-dependency **shadcn/ui (New York / Zinc)** aesthetic across every control: custom filled-track `<Slider>` inputs (driven by `--tf-range-progress`), `<Select>` menus with checkmarks, `<Toggle>` / `<Badge>` chips, `<Input>` search, segmented `ToggleGroup` controls, `shadow-xs` surfaces, and `--tf-ring` focus rings. Dark mode responds automatically to `prefers-color-scheme: dark`, `[data-theme='dark']`, and `.dark`.
+The default theme ships a zero-dependency **shadcn/ui (New York / Zinc)** aesthetic across every control with zero-specificity `:where(:root)` defaults: custom filled-track `<Slider>` inputs (driven by `--tf-range-progress`), `<Select>` menus with checkmarks, `<Toggle>` / `<Badge>` chips, `<Input>` search, segmented `ToggleGroup` controls, `shadow-xs` surfaces, and `--tf-ring` focus rings. Dark mode responds automatically to `prefers-color-scheme: dark`, `[data-theme='dark']`, and `.dark`, and you can force scoped light/dark theme islands on any container with `.tf-light`, `.tf-dark`, or `data-tf-theme="light" | "dark"`.
 
 Override any `--tf-*` token in a higher-priority layer (e.g., `@layer features`):
 
@@ -406,7 +429,7 @@ export default defineConfig({
 Yes. Every interactive feature runs as pure Web Components (`<type-specimen>` and `<glyph-inspector>`) with zero Astro runtime. Use `@pygmalion-y/typeface-kit/elements`, the React/Vue/Svelte/Solid adapters, or the zero-build CDN script.
 
 **Does it work with variable fonts and OpenType features?**
-Yes. Both components support multi-axis `fvar` variable fonts, OpenType feature toggles, and `locl` language pills. In Astro, omitting `categories` on `<GlyphsInspector />` auto-discovers Unicode blocks, axes, and features from the font binary at build time.
+Yes. Both components support multi-axis `fvar` variable fonts, OpenType feature toggles with CSS Fonts Level 4 mutual-exclusivity rules (e.g., `lnum`/`onum`, `pnum`/`tnum`, `frac`/`afrc`, `sups`/`subs`/`sinf`, width and East Asian glyph variants, and pairwise caps while keeping `smcp`+`c2sc` and `ordn` combinable), and `locl` language pills. In Astro, omitting `categories` on `<GlyphsInspector />` auto-discovers Unicode blocks, axes, and features from the font binary at build time.
 
 **How do I inspect `.woff2` fonts without hosting `.otf` files?**
 Register a WOFF2 decoder once on the client via `registerWoff2Decoder` (e.g., `wawoff2`), or enable `prebaked-json` / `endpoint` protection so raw font files are never downloaded by the inspector.

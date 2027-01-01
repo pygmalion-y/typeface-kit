@@ -12,6 +12,13 @@ export interface SpecimenReadyDetail {
   columns: number;
 }
 
+export type SpecimenChangeSource = 'user' | 'sync' | 'api';
+
+export interface SpecimenSwatchValue {
+  fg: string;
+  bg: string;
+}
+
 export interface SpecimenChangeDetail {
   mode: string;
   text: string;
@@ -26,9 +33,33 @@ export interface SpecimenChangeDetail {
   dir: 'ltr' | 'rtl' | 'auto';
   writingMode: 'horizontal-tb' | 'vertical-rl';
   inverted: boolean;
+  swatch: SpecimenSwatchValue | null;
   axes: Record<string, number>;
   enabledFeatures: string[];
   disabledFeatures: string[];
+  source: SpecimenChangeSource;
+}
+
+export type SpecimenStateSnapshot = Omit<SpecimenChangeDetail, 'source'>;
+
+export interface SpecimenStatePatch {
+  text?: string;
+  size?: number | null;
+  weight?: string;
+  fontWeight?: string;
+  fontStyle?: 'normal' | 'italic';
+  lineHeight?: number;
+  letterSpacing?: number;
+  align?: 'left' | 'center' | 'right';
+  columns?: number;
+  lang?: string;
+  dir?: 'ltr' | 'rtl' | 'auto';
+  writingMode?: 'horizontal-tb' | 'vertical-rl';
+  inverted?: boolean;
+  swatch?: SpecimenSwatchValue | null;
+  axes?: Readonly<Record<string, number>>;
+  enabledFeatures?: readonly string[];
+  disabledFeatures?: readonly string[];
 }
 
 export interface SpecimenCopyCssDetail {

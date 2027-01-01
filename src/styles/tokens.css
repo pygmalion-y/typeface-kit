@@ -1,7 +1,9 @@
 @layer typeface-kit.tokens, typeface-kit.base, typeface-kit.components;
 
 @layer typeface-kit.tokens {
-  :root {
+  :where(:root),
+  .tf-light,
+  [data-tf-theme='light'] {
     --tf-bg: #ffffff;
     --tf-ink: #27272a;
     --tf-ink-60: #71717a;
@@ -64,7 +66,7 @@
   }
 
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) {
+    :where(:root:not([data-theme='light'])) {
       --tf-bg: #09090b;
       --tf-ink: #e4e4e7;
       --tf-ink-60: #a1a1aa;
@@ -87,8 +89,10 @@
     }
   }
 
-  :root[data-theme='dark'],
-  .dark {
+  :where(:root[data-theme='dark']),
+  :where(.dark),
+  .tf-dark,
+  [data-tf-theme='dark'] {
     --tf-bg: #09090b;
     --tf-ink: #e4e4e7;
     --tf-ink-60: #a1a1aa;
@@ -108,6 +112,18 @@
     --tf-node-corner: #60a5fa;
     --tf-node-smooth: #4ade80;
     --tf-node-handle: #a1a1aa;
+  }
+
+  [data-density='compact'] {
+    --tf-control-h-sm: 24px;
+    --tf-control-h-md: 26px;
+    --tf-control-h-row: 26px;
+    --tf-text-sm: 0.8125rem;
+    --tf-control-pad-y-sm: 0.15rem;
+    --tf-control-pad-x-sm: 0.45rem;
+    --tf-control-pad-y-md: 0.2rem;
+    --tf-control-pad-x-md: 0.55rem;
+    --tf-slider-thumb-size: 13px;
   }
 }
 

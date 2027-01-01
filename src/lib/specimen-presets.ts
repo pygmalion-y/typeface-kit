@@ -58,6 +58,7 @@ export const DEFAULT_SPECIMEN_FEATURE_GROUPS: readonly SpecimenFeatureGroup[] = 
       featureOption('tnum'),
       featureOption('zero'),
       featureOption('frac'),
+      featureOption('ordn'),
     ],
   },
   {
@@ -66,7 +67,7 @@ export const DEFAULT_SPECIMEN_FEATURE_GROUPS: readonly SpecimenFeatureGroup[] = 
   },
   {
     label: 'Scripts',
-    options: [featureOption('sups'), featureOption('subs'), featureOption('ordn'), featureOption('sinf')],
+    options: [featureOption('sups'), featureOption('subs'), featureOption('sinf')],
   },
 ];
 

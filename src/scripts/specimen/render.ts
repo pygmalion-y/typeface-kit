@@ -14,7 +14,13 @@ import {
   type SpecimenFeatureGroup,
   type SpecimenWeightOption,
 } from '../../lib/specimen-presets';
-import type { SpecimenToolbarOptions } from '../../lib/specimen-schema';
+import type {
+  SpecimenChromeMode,
+  SpecimenDensity,
+  SpecimenSyncField,
+  SpecimenToolbarOptions,
+  SpecimenUrlSyncMode,
+} from '../../lib/specimen-schema';
 import { parseVariableFontStyleToken } from '../../lib/font-weight-token';
 import { fontFeatureSettingsCssFromTags } from '../../lib/opentype-feature-settings';
 import { resolveWeightSet } from '../../lib/weight-set';
@@ -32,6 +38,12 @@ export interface SpecimenRenderProps {
   fontFamily?: string;
   text?: string;
   mode?: 'word' | 'phrase' | 'paragraph';
+  chrome?: SpecimenChromeMode;
+  density?: SpecimenDensity;
+  syncGroup?: string;
+  syncFields?: readonly SpecimenSyncField[];
+  syncUrl?: SpecimenUrlSyncMode;
+  syncUrlPrefix?: string;
   fontSize?: string;
   mobileFontSize?: string;
   lineHeight?: number;
@@ -62,6 +74,8 @@ export interface SpecimenRenderProps {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const SLOT_NAMES = ['toolbar-start', 'toolbar-end', 'after-editor'] as const;
+type SlotName = (typeof SLOT_NAMES)[number];
 let autoSpecimenCounter = 0;
 
 function addClasses(el: Element, classes: Array<string | undefined | false | null>): void {
@@ -106,6 +120,25 @@ function parseLetterSpacingEm(raw: string): number | null {
   if (!match) return raw.trim() === '0' ? 0 : null;
   const val = Number(match[1]);
   return Number.isFinite(val) ? val : null;
+}
+
+/** Collects and detaches user-supplied Light DOM slot children so they survive re-renders. */
+function collectSlottedChildren(host: HTMLElement): Record<SlotName, Element[]> {
+  const buckets: Record<SlotName, Element[]> = {
+    'toolbar-start': [],
+    'toolbar-end': [],
+    'after-editor': [],
+  };
+  const candidates = host.querySelectorAll('[data-slot], [slot]');
+  for (const el of Array.from(candidates)) {
+    const name = (el.getAttribute('data-slot') ?? el.getAttribute('slot') ?? '').trim() as SlotName;
+    if (!SLOT_NAMES.includes(name)) continue;
+    // Ignore nested elements inside another `<type-specimen>`.
+    if (el.closest('type-specimen') !== host) continue;
+    el.remove();
+    buckets[name].push(el);
+  }
+  return buckets;
 }
 
 function buildWeightTemplate(
@@ -271,10 +304,13 @@ function buildOpenTypeTemplate(
 /** Renders full `<type-specimen>` Light DOM using pure DOM APIs (zero `innerHTML`). */
 export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps): void {
   const doc = host.ownerDocument;
+  const slotted = collectSlottedChildren(host);
   const locale = props.locale ?? 'en';
   const isZh = locale.toLowerCase().startsWith('zh');
   const labels = mergeSpecimenLabels(props.labels ? { ...(isZh ? ZH_CN_SPECIMEN_LABELS : {}), ...props.labels } : isZh ? ZH_CN_SPECIMEN_LABELS : undefined);
   const mode = props.mode ?? 'phrase';
+  const chrome = props.chrome ?? 'visible';
+  const density = props.density ?? 'comfortable';
   const bounds = SPECIMEN_SIZE_BOUNDS[mode];
   const text = props.text ?? 'Sphinx of black quartz, judge my vow.';
   const isWord = mode === 'word';
@@ -294,6 +330,18 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   const toolbar = props.toolbar ?? {};
   const classNames = props.classNames;
 
+  const showWeight = toolbar.weight !== false;
+  const showSize = toolbar.size !== false;
+  const showLineHeight = toolbar.lineHeight !== false;
+  const showLetterSpacing = toolbar.letterSpacing !== false;
+  const showAlign = toolbar.align !== false;
+  const showColumns = !isWord && toolbar.columns !== false;
+  const showOpenType = toolbar.openType !== false;
+  const swatches = toolbar.swatches ?? [];
+  const presets = toolbar.presets ?? [];
+  const showSyncToggle = Boolean(toolbar.syncToggle && props.syncGroup);
+  const showMobileDrawer = Boolean(toolbar.mobileDrawer);
+
   const weightOptions = props.weightOptions?.length ? props.weightOptions : DEFAULT_SPECIMEN_WEIGHT_OPTIONS;
   const weightSet = resolveWeightSet([...weightOptions]);
   const weightValue =
@@ -309,6 +357,7 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   const featureCss = fontFeatureSettingsCssFromTags(new Set(enabledTags), new Set(disabledTags));
   const hasCustomFeatures = enabledTags.length > 0 || disabledTags.length > 0;
   const axes = props.axes ?? [];
+  const showAxes = Boolean(toolbar.axes && axes.length > 0);
   const axisValues: Record<string, number> = {};
   for (const axis of axes) {
     axisValues[axis.tag] = props.axisValues?.[axis.tag] ?? axis.default;
@@ -325,8 +374,20 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   }
   if (props.fontFamily) host.style.setProperty('--tf-specimen-font-family', props.fontFamily);
   host.dataset.modeHost = mode;
+  host.dataset.chrome = chrome;
+  if (density !== 'comfortable') host.dataset.density = density;
+  else delete host.dataset.density;
+  if (props.syncGroup) host.dataset.syncGroup = props.syncGroup;
+  else delete host.dataset.syncGroup;
+  if (props.syncFields?.length) host.dataset.syncFields = props.syncFields.join(',');
+  else delete host.dataset.syncFields;
+  if (props.syncUrl) host.dataset.syncUrl = props.syncUrl;
+  else delete host.dataset.syncUrl;
+  if (props.syncUrl && props.syncUrlPrefix) host.dataset.syncUrlPrefix = props.syncUrlPrefix;
+  else delete host.dataset.syncUrlPrefix;
   host.dataset.weightPrefix = labels.weightPrefix;
   host.dataset.labelCssCopied = labels.cssCopied;
+  host.dataset.labelEditValue = labels.editValueAria;
   host.dataset.locale = locale;
 
   const frag = doc.createDocumentFragment();
@@ -334,41 +395,48 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   toolbarEl.setAttribute('role', 'group');
   toolbarEl.setAttribute('aria-label', labels.controlsAria);
 
+  const slotStart = createEl(doc, 'div', ['tf-toolbar-slot', 'tf-toolbar-slot--start']);
+  slotStart.dataset.slotTarget = 'toolbar-start';
+  for (const child of slotted['toolbar-start']) slotStart.appendChild(child);
+  toolbarEl.appendChild(slotStart);
+
   const metrics = createEl(doc, 'div', ['tf-toolbar-metrics', 'toolbar-basic-metrics']);
-  const weightGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--weight', 'toolbar-group', 'toolbar-group--weight']);
-  if (weightSet.options.length > 1) {
-    const wrap = createEl(doc, 'div', ['tf-sp-weight-wrap', 'sp-weight-wrap']);
-    wrap.dataset.role = 'weight';
-    const root = createEl(doc, 'div', ['tf-select', classNames?.dropdownRoot]);
-    root.id = `${idBase}-weight`;
-    root.dataset.selectPurpose = labels.weightPrefix;
-    root.dataset.selectLazy = '1';
-    const trig = createEl(doc, 'button', ['tf-select-trigger', 'tf-dropdown-trigger', classNames?.dropdownTrigger]);
-    trig.type = 'button';
-    trig.id = weightTriggerId;
-    trig.setAttribute('aria-haspopup', 'listbox');
-    trig.setAttribute('aria-expanded', 'false');
-    trig.setAttribute('aria-controls', weightListboxId);
-    trig.setAttribute('aria-label', formatTemplate(labels.weightAriaTemplate, { prefix: labels.weightPrefix, value: selectedWeightOpt.label }));
-    const valSpan = createEl(doc, 'span', ['tf-select-value', 'select-value']);
-    valSpan.textContent = selectedWeightOpt.label;
-    const arrow = createEl(doc, 'span', ['tf-select-arrow', 'select-arrow']);
-    arrow.setAttribute('aria-hidden', 'true');
-    trig.append(valSpan, arrow);
-    const panel = createEl(doc, 'div', ['tf-select-dropdown', 'tf-dropdown-panel', classNames?.dropdownPanel]);
-    panel.id = weightListboxId;
-    panel.setAttribute('role', 'listbox');
-    panel.setAttribute('aria-labelledby', weightTriggerId);
-    panel.inert = true;
-    root.append(trig, panel);
-    wrap.appendChild(root);
-    weightGroup.appendChild(wrap);
-  } else {
-    const st = createEl(doc, 'span', ['tf-sp-weight-static', 'sp-weight-static', 'tf-toolbar-plain', 'toolbar-plain-control']);
-    st.textContent = selectedWeightOpt.label;
-    weightGroup.appendChild(st);
+  if (showWeight) {
+    const weightGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--weight', 'toolbar-group', 'toolbar-group--weight']);
+    if (weightSet.options.length > 1) {
+      const wrap = createEl(doc, 'div', ['tf-sp-weight-wrap', 'sp-weight-wrap']);
+      wrap.dataset.role = 'weight';
+      const root = createEl(doc, 'div', ['tf-select', classNames?.dropdownRoot]);
+      root.id = `${idBase}-weight`;
+      root.dataset.selectPurpose = labels.weightPrefix;
+      root.dataset.selectLazy = '1';
+      const trig = createEl(doc, 'button', ['tf-select-trigger', 'tf-dropdown-trigger', classNames?.dropdownTrigger]);
+      trig.type = 'button';
+      trig.id = weightTriggerId;
+      trig.setAttribute('aria-haspopup', 'listbox');
+      trig.setAttribute('aria-expanded', 'false');
+      trig.setAttribute('aria-controls', weightListboxId);
+      trig.setAttribute('aria-label', formatTemplate(labels.weightAriaTemplate, { prefix: labels.weightPrefix, value: selectedWeightOpt.label }));
+      const valSpan = createEl(doc, 'span', ['tf-select-value', 'select-value']);
+      valSpan.textContent = selectedWeightOpt.label;
+      const arrow = createEl(doc, 'span', ['tf-select-arrow', 'select-arrow']);
+      arrow.setAttribute('aria-hidden', 'true');
+      trig.append(valSpan, arrow);
+      const panel = createEl(doc, 'div', ['tf-select-dropdown', 'tf-dropdown-panel', classNames?.dropdownPanel]);
+      panel.id = weightListboxId;
+      panel.setAttribute('role', 'listbox');
+      panel.setAttribute('aria-labelledby', weightTriggerId);
+      panel.inert = true;
+      root.append(trig, panel);
+      wrap.appendChild(root);
+      weightGroup.appendChild(wrap);
+    } else {
+      const st = createEl(doc, 'span', ['tf-sp-weight-static', 'sp-weight-static', 'tf-toolbar-plain', 'toolbar-plain-control']);
+      st.textContent = selectedWeightOpt.label;
+      weightGroup.appendChild(st);
+    }
+    metrics.appendChild(weightGroup);
   }
-  metrics.appendChild(weightGroup);
 
   const makeSlider = (
     groupExtra: string[],
@@ -385,6 +453,7 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
     const lbl = createEl(doc, 'label', ['tf-sp-slider', 'slider', 'sp-slider']);
     const spVal = createEl(doc, 'span', ['tf-sp-val', 'sp-val']);
     spVal.dataset.role = `${roleName}-val`;
+    spVal.dataset.editable = 'true';
     spVal.textContent = readout;
     const input = createEl(doc, 'input');
     input.type = 'range';
@@ -400,17 +469,68 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
     return g;
   };
 
-  metrics.append(
-    makeSlider(['tf-toolbar-group--slider-size', 'toolbar-group--slider-size'], 'type-size', 'size', labels.fontSize, bounds.min, bounds.max, 1, bounds.min, ''),
-    makeSlider(['tf-toolbar-group--slider-lh', 'toolbar-group--slider-lh'], 'line-height', 'lh', labels.lineHeight, SPECIMEN_LINE_HEIGHT_BOUNDS.min, SPECIMEN_LINE_HEIGHT_BOUNDS.max, SPECIMEN_LINE_HEIGHT_BOUNDS.step, lineHeight, lineHeight.toFixed(2)),
-    makeSlider(['tf-toolbar-group--slider-ls', 'toolbar-group--slider-ls', 'toolbar-group--last-slider'], 'letter-spacing', 'ls', labels.letterSpacing, -0.35, 0.2, 0.005, lsEm ?? 0, lsEm === null ? '' : `${lsEm.toFixed(3)}em`),
-  );
+  if (showSize) {
+    metrics.appendChild(
+      makeSlider(['tf-toolbar-group--slider-size', 'toolbar-group--slider-size'], 'type-size', 'size', labels.fontSize, bounds.min, bounds.max, 1, bounds.min, ''),
+    );
+  }
+  if (showLineHeight) {
+    metrics.appendChild(
+      makeSlider(['tf-toolbar-group--slider-lh', 'toolbar-group--slider-lh'], 'line-height', 'lh', labels.lineHeight, SPECIMEN_LINE_HEIGHT_BOUNDS.min, SPECIMEN_LINE_HEIGHT_BOUNDS.max, SPECIMEN_LINE_HEIGHT_BOUNDS.step, lineHeight, lineHeight.toFixed(2)),
+    );
+  }
+  if (showLetterSpacing) {
+    metrics.appendChild(
+      makeSlider(['tf-toolbar-group--slider-ls', 'toolbar-group--slider-ls', 'toolbar-group--last-slider'], 'letter-spacing', 'ls', labels.letterSpacing, -0.35, 0.2, 0.005, lsEm ?? 0, lsEm === null ? '' : `${lsEm.toFixed(3)}em`),
+    );
+  }
   toolbarEl.appendChild(metrics);
 
-  const chrome = createEl(doc, 'div', ['tf-toolbar-chrome', 'toolbar-basic-chrome']);
-  const layout = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--buttons', 'tf-toolbar-group--layout', 'toolbar-group', 'toolbar-group--buttons', 'toolbar-group--layout']);
-  layout.setAttribute('role', 'group');
-  layout.setAttribute('aria-label', labels.layout);
+  const chromeWrap = createEl(doc, 'div', ['tf-toolbar-chrome', 'toolbar-basic-chrome']);
+
+  if (presets.length > 0) {
+    const presetGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--presets']);
+    const select = createEl(doc, 'select', ['tf-preset-select']);
+    select.dataset.role = 'preset-select';
+    select.setAttribute('aria-label', labels.presetsLabel);
+    const placeholderOpt = createEl(doc, 'option');
+    placeholderOpt.value = '';
+    placeholderOpt.textContent = labels.presetsLabel;
+    select.appendChild(placeholderOpt);
+    presets.forEach((preset, idx) => {
+      const opt = createEl(doc, 'option');
+      opt.value = String(idx);
+      opt.textContent = preset.label;
+      opt.dataset.presetText = preset.text;
+      if (preset.lang) opt.dataset.presetLang = preset.lang;
+      if (preset.dir) opt.dataset.presetDir = preset.dir;
+      select.appendChild(opt);
+    });
+    presetGroup.appendChild(select);
+    chromeWrap.appendChild(presetGroup);
+  }
+
+  if (swatches.length > 0) {
+    const swatchGroupWrap = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--swatches']);
+    const swatchGroup = createEl(doc, 'div', ['tf-swatch-group']);
+    swatchGroup.setAttribute('role', 'group');
+    swatchGroup.setAttribute('aria-label', labels.swatchesLabel);
+    swatches.forEach((swatch, idx) => {
+      const btn = createEl(doc, 'button', ['tf-swatch-btn']);
+      btn.type = 'button';
+      btn.dataset.role = 'swatch';
+      btn.dataset.swatchIndex = String(idx);
+      btn.dataset.swatchFg = swatch.fg;
+      btn.dataset.swatchBg = swatch.bg;
+      btn.title = swatch.label;
+      btn.setAttribute('aria-label', swatch.label);
+      btn.setAttribute('aria-pressed', 'false');
+      btn.style.background = `linear-gradient(135deg, ${swatch.bg} 50%, ${swatch.fg} 50%)`;
+      swatchGroup.appendChild(btn);
+    });
+    swatchGroupWrap.appendChild(swatchGroup);
+    chromeWrap.appendChild(swatchGroupWrap);
+  }
 
   const makeIconBtn = (cls: string, roleName: string, label: string, icon?: KitIconName, pressed?: boolean, textContent?: string) => {
     const b = createEl(doc, 'button', [cls, cls.replace(/^tf-/u, '')]);
@@ -424,83 +544,114 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
     return b;
   };
 
-  const alignGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--align']);
-  alignGroup.setAttribute('role', 'group');
-  alignGroup.setAttribute('aria-label', labels.alignmentLabel);
-  alignGroup.append(
-    makeIconBtn('tf-btn-align', 'align-left', labels.alignLeft, 'align-left', align === 'left'),
-    makeIconBtn('tf-btn-align', 'align-center', labels.alignCenter, 'align-center', align === 'center'),
+  const hasExtras = Boolean(
+    toolbar.direction || toolbar.writingMode || toolbar.invert || toolbar.reset || toolbar.copyCss || showSyncToggle,
   );
-  if (toolbar.rightAlign) {
-    alignGroup.appendChild(makeIconBtn('tf-btn-align', 'align-right', labels.alignRight, 'align-right', align === 'right'));
-  }
-  layout.appendChild(alignGroup);
+  if (showAlign || showColumns || hasExtras) {
+    const layout = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--buttons', 'tf-toolbar-group--layout', 'toolbar-group', 'toolbar-group--buttons', 'toolbar-group--layout']);
+    layout.setAttribute('role', 'group');
+    layout.setAttribute('aria-label', labels.layout);
 
-  if (!isWord) {
-    const colsGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--cols']);
-    colsGroup.setAttribute('role', 'group');
-    colsGroup.setAttribute('aria-label', labels.columnsLabel);
-    colsGroup.append(
-      makeIconBtn('tf-btn-icon', 'col-1', labels.col1, 'columns-1', columns === 1),
-      makeIconBtn('tf-btn-icon', 'col-2', labels.col2, 'columns-2', columns === 2),
-      makeIconBtn('tf-btn-icon', 'col-3', labels.col3, 'columns-3', columns === 3),
-    );
-    layout.appendChild(colsGroup);
+    if (showAlign) {
+      const alignGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--align']);
+      alignGroup.setAttribute('role', 'group');
+      alignGroup.setAttribute('aria-label', labels.alignmentLabel);
+      alignGroup.append(
+        makeIconBtn('tf-btn-align', 'align-left', labels.alignLeft, 'align-left', align === 'left'),
+        makeIconBtn('tf-btn-align', 'align-center', labels.alignCenter, 'align-center', align === 'center'),
+      );
+      if (toolbar.rightAlign) {
+        alignGroup.appendChild(makeIconBtn('tf-btn-align', 'align-right', labels.alignRight, 'align-right', align === 'right'));
+      }
+      layout.appendChild(alignGroup);
+    }
+
+    if (showColumns) {
+      const colsGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--cols']);
+      colsGroup.setAttribute('role', 'group');
+      colsGroup.setAttribute('aria-label', labels.columnsLabel);
+      colsGroup.append(
+        makeIconBtn('tf-btn-icon', 'col-1', labels.col1, 'columns-1', columns === 1),
+        makeIconBtn('tf-btn-icon', 'col-2', labels.col2, 'columns-2', columns === 2),
+        makeIconBtn('tf-btn-icon', 'col-3', labels.col3, 'columns-3', columns === 3),
+      );
+      layout.appendChild(colsGroup);
+    }
+
+    if (hasExtras) {
+      const extras = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--extras']);
+      extras.setAttribute('role', 'group');
+      if (showSyncToggle) extras.appendChild(makeIconBtn('tf-btn-icon', 'sync-toggle', labels.syncAllLabel, 'link', true));
+      if (toolbar.direction) extras.appendChild(makeIconBtn('tf-btn-icon', 'dir-toggle', labels.directionToggle, undefined, dir === 'rtl', dir === 'rtl' ? labels.directionRtl : labels.directionLtr));
+      if (toolbar.writingMode) extras.appendChild(makeIconBtn('tf-btn-icon', 'writing-mode-toggle', labels.writingModeToggle, undefined, writingMode === 'vertical-rl', '↕'));
+      if (toolbar.invert) extras.appendChild(makeIconBtn('tf-btn-icon', 'invert-toggle', labels.invertToggle, 'contrast', false));
+      if (toolbar.reset) extras.appendChild(makeIconBtn('tf-btn-icon', 'reset-text', labels.resetText, 'reset'));
+      if (toolbar.copyCss) extras.appendChild(makeIconBtn('tf-btn-icon', 'copy-css', labels.copyCss, 'copy'));
+      layout.appendChild(extras);
+    }
+    chromeWrap.appendChild(layout);
   }
 
-  if (toolbar.direction || toolbar.writingMode || toolbar.invert || toolbar.reset || toolbar.copyCss) {
-    const extras = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--extras']);
-    extras.setAttribute('role', 'group');
-    if (toolbar.direction) extras.appendChild(makeIconBtn('tf-btn-icon', 'dir-toggle', labels.directionToggle, undefined, dir === 'rtl', dir === 'rtl' ? labels.directionRtl : labels.directionLtr));
-    if (toolbar.writingMode) extras.appendChild(makeIconBtn('tf-btn-icon', 'writing-mode-toggle', labels.writingModeToggle, undefined, writingMode === 'vertical-rl', '↕'));
-    if (toolbar.invert) extras.appendChild(makeIconBtn('tf-btn-icon', 'invert-toggle', labels.invertToggle, 'contrast', false));
-    if (toolbar.reset) extras.appendChild(makeIconBtn('tf-btn-icon', 'reset-text', labels.resetText, 'reset'));
-    if (toolbar.copyCss) extras.appendChild(makeIconBtn('tf-btn-icon', 'copy-css', labels.copyCss, 'copy'));
-    layout.appendChild(extras);
+  if (showOpenType) {
+    const otGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--opentype', 'toolbar-group', 'toolbar-group--opentype']);
+    const otMenu = createEl(doc, 'div', ['tf-select', 'tf-opentype-menu', 'opentype-menu', classNames?.dropdownRoot]);
+    otMenu.dataset.role = 'ot-menu';
+    otMenu.dataset.ssSkip = '1';
+    const otTrig = createEl(doc, 'button', [
+      'tf-select-trigger',
+      'tf-dropdown-trigger',
+      'tf-opentype-trigger',
+      'opentype-trigger',
+      classNames?.dropdownTrigger,
+      hasCustomFeatures && 'tf-opentype-trigger--features-on',
+      hasCustomFeatures && 'opentype-trigger--features-on',
+    ]);
+    otTrig.type = 'button';
+    otTrig.dataset.role = 'ot-trigger';
+    otTrig.setAttribute('aria-expanded', 'false');
+    otTrig.setAttribute('aria-controls', otPanelId);
+    otTrig.setAttribute('aria-label', labels.openTypeAria);
+    const otVal = createEl(doc, 'span', ['tf-select-value', 'select-value']);
+    const otFull = createEl(doc, 'span', ['tf-opentype-trigger__label-full', 'opentype-trigger__label-full']);
+    otFull.textContent = labels.openTypeTrigger;
+    const otShort = createEl(doc, 'span', ['tf-opentype-trigger__label-short', 'opentype-trigger__label-short']);
+    otShort.setAttribute('aria-hidden', 'true');
+    otShort.textContent = labels.openTypeCompact;
+    otVal.append(otFull, otShort);
+    const otArrow = createEl(doc, 'span', ['tf-select-arrow', 'select-arrow']);
+    otArrow.setAttribute('aria-hidden', 'true');
+    otTrig.append(otVal, otArrow);
+    const otPanel = createEl(doc, 'div', ['tf-select-dropdown', 'tf-dropdown-panel', 'tf-opentype-panel', 'opentype-panel', classNames?.dropdownPanel]);
+    otPanel.id = otPanelId;
+    otPanel.dataset.role = 'ot-panel';
+    otPanel.setAttribute('role', 'group');
+    otPanel.setAttribute('aria-label', labels.openTypeAria);
+    otPanel.inert = true;
+    otMenu.append(otTrig, otPanel);
+    otGroup.appendChild(otMenu);
+    chromeWrap.appendChild(otGroup);
   }
-  chrome.appendChild(layout);
 
-  const otGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--opentype', 'toolbar-group', 'toolbar-group--opentype']);
-  const otMenu = createEl(doc, 'div', ['tf-select', 'tf-opentype-menu', 'opentype-menu', classNames?.dropdownRoot]);
-  otMenu.dataset.role = 'ot-menu';
-  otMenu.dataset.ssSkip = '1';
-  const otTrig = createEl(doc, 'button', [
-    'tf-select-trigger',
-    'tf-dropdown-trigger',
-    'tf-opentype-trigger',
-    'opentype-trigger',
-    classNames?.dropdownTrigger,
-    hasCustomFeatures && 'tf-opentype-trigger--features-on',
-    hasCustomFeatures && 'opentype-trigger--features-on',
-  ]);
-  otTrig.type = 'button';
-  otTrig.dataset.role = 'ot-trigger';
-  otTrig.setAttribute('aria-expanded', 'false');
-  otTrig.setAttribute('aria-controls', otPanelId);
-  otTrig.setAttribute('aria-label', labels.openTypeAria);
-  const otVal = createEl(doc, 'span', ['tf-select-value', 'select-value']);
-  const otFull = createEl(doc, 'span', ['tf-opentype-trigger__label-full', 'opentype-trigger__label-full']);
-  otFull.textContent = labels.openTypeTrigger;
-  const otShort = createEl(doc, 'span', ['tf-opentype-trigger__label-short', 'opentype-trigger__label-short']);
-  otShort.setAttribute('aria-hidden', 'true');
-  otShort.textContent = labels.openTypeCompact;
-  otVal.append(otFull, otShort);
-  const otArrow = createEl(doc, 'span', ['tf-select-arrow', 'select-arrow']);
-  otArrow.setAttribute('aria-hidden', 'true');
-  otTrig.append(otVal, otArrow);
-  const otPanel = createEl(doc, 'div', ['tf-select-dropdown', 'tf-dropdown-panel', 'tf-opentype-panel', 'opentype-panel', classNames?.dropdownPanel]);
-  otPanel.id = otPanelId;
-  otPanel.dataset.role = 'ot-panel';
-  otPanel.setAttribute('role', 'group');
-  otPanel.setAttribute('aria-label', labels.openTypeAria);
-  otPanel.inert = true;
-  otMenu.append(otTrig, otPanel);
-  otGroup.appendChild(otMenu);
-  chrome.appendChild(otGroup);
-  toolbarEl.appendChild(chrome);
+  if (showMobileDrawer) {
+    const moreBtn = createEl(doc, 'button', ['tf-btn-icon', 'tf-btn-mobile-more']);
+    moreBtn.type = 'button';
+    moreBtn.dataset.role = 'mobile-more';
+    moreBtn.title = labels.mobileMoreLabel;
+    moreBtn.setAttribute('aria-label', labels.mobileMoreLabel);
+    moreBtn.setAttribute('aria-expanded', 'false');
+    moreBtn.appendChild(createSvgIcon(doc, 'sliders'));
+    chromeWrap.appendChild(moreBtn);
+  }
+
+  const slotEnd = createEl(doc, 'div', ['tf-toolbar-slot', 'tf-toolbar-slot--end']);
+  slotEnd.dataset.slotTarget = 'toolbar-end';
+  for (const child of slotted['toolbar-end']) slotEnd.appendChild(child);
+  chromeWrap.appendChild(slotEnd);
+
+  toolbarEl.appendChild(chromeWrap);
   frag.appendChild(toolbarEl);
 
-  if (toolbar.axes && axes.length > 0) {
+  if (showAxes) {
     const axesBar = createEl(doc, 'div', ['tf-toolbar-axes']);
     axesBar.setAttribute('role', 'group');
     axesBar.setAttribute('aria-label', labels.axesLabel);
@@ -570,12 +721,20 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   editor.style.setProperty('--tf-editor-font-weight', parsedWeight.weight);
   editor.style.setProperty('--tf-editor-font-style', fontStyle);
   editor.style.setProperty('--tf-editor-font-feature-settings', featureCss);
-  if (Object.keys(axisValues).length > 0) {
-    editor.style.setProperty('--tf-editor-font-variation-settings', formatFontVariationSettings(axisValues));
+  const effectiveAxes = showAxes
+    ? axisValues
+    : Object.fromEntries(Object.entries(axisValues).filter(([tag]) => tag !== 'wght'));
+  if (Object.keys(effectiveAxes).length > 0) {
+    editor.style.setProperty('--tf-editor-font-variation-settings', formatFontVariationSettings(effectiveAxes));
   }
   if (writingMode !== 'horizontal-tb') editor.style.setProperty('--tf-editor-writing-mode', writingMode);
   editor.textContent = text;
   frag.appendChild(editor);
+
+  const slotAfter = createEl(doc, 'div', ['tf-after-editor-slot']);
+  slotAfter.dataset.slotTarget = 'after-editor';
+  for (const child of slotted['after-editor']) slotAfter.appendChild(child);
+  frag.appendChild(slotAfter);
 
   frag.appendChild(
     buildOpenTypeTemplate(doc, props.featureGroups ?? DEFAULT_SPECIMEN_FEATURE_GROUPS, props.loclLanguages ?? [], labels, isZh, classNames),

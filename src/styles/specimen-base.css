@@ -33,10 +33,27 @@
     --tf-specimen-caret: var(--tf-bg);
   }
 
+  .tf-specimen-block[data-swatch-active='true'] {
+    background-color: var(--tf-swatch-bg, var(--tf-bg));
+    color: var(--tf-swatch-fg, var(--tf-ink));
+    padding: clamp(0.9rem, 1.8vw, 1.35rem);
+    border-radius: var(--tf-radius-option);
+    --tf-specimen-editor-ink: var(--tf-swatch-fg, var(--tf-ink));
+    --tf-specimen-caret: var(--tf-swatch-fg, var(--tf-accent));
+  }
+
   .tf-specimen-block .tf-specimen-editor {
     position: relative;
     z-index: 1;
     margin-top: clamp(0.35rem, 0.8vw, 0.55rem);
+  }
+
+  .tf-after-editor-slot {
+    margin-top: 0.5rem;
+  }
+
+  .tf-after-editor-slot:empty {
+    display: none;
   }
 
   @media (max-width: 767px) {

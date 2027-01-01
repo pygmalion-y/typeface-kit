@@ -2,19 +2,44 @@
  * Dual-mode `<type-specimen>` custom element class (side-effect-free).
  * - If pre-rendered SSR children exist (`[data-editor]`), enhances in place via lazy stack-level `IntersectionObserver`.
  * - If mounted empty (Vanilla JS, React, Vue, Svelte, Solid), self-renders via pure DOM APIs and reacts to
- *   attribute & property updates.
+ *   attribute & property updates, patching live controller state non-destructively whenever possible.
  */
 import type { SpecimenFeatureGroup, SpecimenWeightOption } from '../../lib/specimen-presets';
-import type { SpecimenToolbarOptions } from '../../lib/specimen-schema';
+import type {
+  SpecimenChromeMode,
+  SpecimenDensity,
+  SpecimenSyncField,
+  SpecimenToolbarOptions,
+  SpecimenUrlSyncMode,
+} from '../../lib/specimen-schema';
 import type { SpecimenLoclLanguage } from '../../node/font-capabilities';
 import type { KitControlClassNames } from '../../types/class-names';
+import type {
+  SpecimenStatePatch,
+  SpecimenStateSnapshot,
+  SpecimenSwatchValue,
+} from '../../types/events';
 import type { VariableAxisConfig } from '../../types/font-source';
 import { isShallowEqualValue } from '../../lib/shallow-equal';
 import type { SpecimenLabels } from '../../types/labels';
+import type { SpecimenControllerHandle } from './controller';
 import { renderSpecimenDom, type SpecimenRenderProps } from './render';
 
 const NEAR_VIEWPORT_MARGIN = '320px 0px';
 const STACK_SELECTOR = '.tf-specimen-stack';
+
+const PATCHABLE_PROP_KEYS = new Set<keyof SpecimenRenderProps>([
+  'text',
+  'weight',
+  'align',
+  'columns',
+  'lang',
+  'dir',
+  'writingMode',
+  'lineHeight',
+  'chrome',
+  'density',
+]);
 
 interface StackGroup {
   elements: Set<TypefaceSpecimenElement>;
@@ -45,6 +70,12 @@ export class TypefaceSpecimenElement extends BaseElement {
     'font-family',
     'text',
     'mode',
+    'chrome',
+    'density',
+    'sync-group',
+    'sync-fields',
+    'sync-url',
+    'sync-url-prefix',
     'weight',
     'align',
     'columns',
@@ -60,7 +91,7 @@ export class TypefaceSpecimenElement extends BaseElement {
   ] as const;
 
   #selfObserver: IntersectionObserver | null = null;
-  #dispose: (() => void) | null = null;
+  #controller: SpecimenControllerHandle | null = null;
   #root: Element | null = null;
   #generation = 0;
   #selfRendered = false;
@@ -72,14 +103,22 @@ export class TypefaceSpecimenElement extends BaseElement {
   }
   set fontFamily(v: string | undefined) {
     this.#props.fontFamily = v;
+    if (this.#controller && v) {
+      this.style.setProperty('--tf-specimen-font-family', v);
+      return;
+    }
     this.#scheduleRerender();
   }
 
   get text(): string | undefined {
-    return this.#props.text ?? this.getAttribute('text') ?? undefined;
+    return this.#controller ? this.#controller.getState().text : (this.#props.text ?? this.getAttribute('text') ?? undefined);
   }
   set text(v: string | undefined) {
     this.#props.text = v;
+    if (this.#controller && v !== undefined) {
+      this.#controller.setText(v, 'api');
+      return;
+    }
     this.#scheduleRerender();
   }
 
@@ -88,6 +127,55 @@ export class TypefaceSpecimenElement extends BaseElement {
   }
   set mode(v: SpecimenRenderProps['mode']) {
     this.#props.mode = v;
+    this.#scheduleRerender();
+  }
+
+  get chrome(): SpecimenChromeMode | undefined {
+    return this.#props.chrome ?? ((this.getAttribute('chrome') as SpecimenChromeMode) || undefined);
+  }
+  set chrome(v: SpecimenChromeMode | undefined) {
+    this.#props.chrome = v;
+    if (this.#controller || this.isConnected) {
+      this.dataset.chrome = v ?? 'visible';
+      return;
+    }
+    this.#scheduleRerender();
+  }
+
+  get density(): SpecimenDensity | undefined {
+    return this.#props.density ?? ((this.getAttribute('density') as SpecimenDensity) || undefined);
+  }
+  set density(v: SpecimenDensity | undefined) {
+    this.#props.density = v;
+    if (this.#controller || this.isConnected) {
+      if (v && v !== 'comfortable') this.dataset.density = v;
+      else delete this.dataset.density;
+      return;
+    }
+    this.#scheduleRerender();
+  }
+
+  get syncGroup(): string | undefined {
+    return this.#props.syncGroup ?? this.getAttribute('sync-group') ?? undefined;
+  }
+  set syncGroup(v: string | undefined) {
+    this.#props.syncGroup = v;
+    this.#scheduleRerender();
+  }
+
+  get syncFields(): readonly SpecimenSyncField[] | undefined {
+    return this.#props.syncFields;
+  }
+  set syncFields(v: readonly SpecimenSyncField[] | undefined) {
+    this.#props.syncFields = v;
+    this.#scheduleRerender();
+  }
+
+  get syncUrl(): SpecimenUrlSyncMode | undefined {
+    return this.#props.syncUrl;
+  }
+  set syncUrl(v: SpecimenUrlSyncMode | undefined) {
+    this.#props.syncUrl = v;
     this.#scheduleRerender();
   }
 
@@ -147,18 +235,91 @@ export class TypefaceSpecimenElement extends BaseElement {
     this.#scheduleRerender();
   }
 
-  /** Atomically updates multiple props with shallow diffing to avoid unnecessary DOM resets. */
+  /** Returns the current live specimen state snapshot (or `null` before boot). */
+  getState(): SpecimenStateSnapshot | null {
+    return this.#controller ? this.#controller.getState() : null;
+  }
+
+  /** Imperatively patches specimen state without tearing down the DOM. */
+  setState(patch: SpecimenStatePatch): void {
+    this.#controller?.setState(patch, 'api');
+  }
+
+  /** Imperatively updates the editable specimen text. */
+  setText(text: string): void {
+    this.#props.text = text;
+    this.#controller?.setText(text, 'api');
+  }
+
+  /** Imperatively sets a variable font axis coordinate. */
+  setAxis(tag: string, value: number): void {
+    this.#controller?.setAxis(tag, value, 'api');
+  }
+
+  /** Imperatively toggles (or explicitly sets) an OpenType feature tag. */
+  toggleFeature(tag: string, enabled?: boolean): void {
+    this.#controller?.toggleFeature(tag, enabled, 'api');
+  }
+
+  /** Imperatively applies or clears a foreground/background color swatch. */
+  setSwatch(swatch: SpecimenSwatchValue | number | null): void {
+    this.#controller?.setSwatch(swatch, 'api');
+  }
+
+  /** Resets the editable specimen text to its initial sample copy. */
+  reset(): void {
+    this.#controller?.reset('api');
+  }
+
+  /** Returns the current CSS declarations reflecting live specimen styling. */
+  getCss(): string {
+    return this.#controller ? this.#controller.getCss() : '';
+  }
+
+  /** Atomically updates multiple props with shallow diffing, patching live state in place when possible. */
   setProps(next: Partial<SpecimenRenderProps>): void {
-    let changed = false;
+    const changedKeys: Array<keyof SpecimenRenderProps> = [];
     const target = this.#props as Record<string, unknown>;
     for (const key of Object.keys(next) as Array<keyof SpecimenRenderProps>) {
       const value = next[key];
       if (!isShallowEqualValue(target[key], value)) {
         target[key] = value;
-        changed = true;
+        changedKeys.push(key);
       }
     }
-    if (changed) this.#scheduleRerender();
+    if (changedKeys.length === 0) return;
+
+    if (this.#controller && changedKeys.every((k) => PATCHABLE_PROP_KEYS.has(k))) {
+      const patch: SpecimenStatePatch = {};
+      for (const key of changedKeys) {
+        if (key === 'chrome') {
+          this.dataset.chrome = next.chrome ?? 'visible';
+        } else if (key === 'density') {
+          if (next.density && next.density !== 'comfortable') this.dataset.density = next.density;
+          else delete this.dataset.density;
+        } else if (key === 'text' && next.text !== undefined) {
+          patch.text = next.text;
+        } else if (key === 'weight' && next.weight !== undefined) {
+          patch.weight = next.weight;
+        } else if (key === 'align' && next.align !== undefined) {
+          patch.align = next.align;
+        } else if (key === 'columns' && next.columns !== undefined) {
+          patch.columns = next.columns;
+        } else if (key === 'lang' && next.lang !== undefined) {
+          patch.lang = next.lang;
+        } else if (key === 'dir' && next.dir !== undefined) {
+          patch.dir = next.dir;
+        } else if (key === 'writingMode' && next.writingMode !== undefined) {
+          patch.writingMode = next.writingMode;
+        } else if (key === 'lineHeight' && next.lineHeight !== undefined) {
+          patch.lineHeight = next.lineHeight;
+        }
+      }
+      if (Object.keys(patch).length > 0) this.#controller.setState(patch, 'api');
+      return;
+    }
+
+    this.#scheduleRerender();
   }
 
   /** Returns a shallow snapshot of the element's current JS prop configuration. */
@@ -200,16 +361,30 @@ export class TypefaceSpecimenElement extends BaseElement {
     }
   }
 
-  attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
-    if (oldValue === newValue || !this.#selfRendered || !this.isConnected) return;
+  attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null): void {
+    if (oldValue === newValue || !this.isConnected) return;
+    if (name === 'chrome') {
+      this.dataset.chrome = newValue ?? 'visible';
+      return;
+    }
+    if (name === 'density') {
+      if (newValue && newValue !== 'comfortable') this.dataset.density = newValue;
+      else delete this.dataset.density;
+      return;
+    }
+    if (!this.#selfRendered) return;
+    if (this.#controller && name === 'text' && newValue !== null) {
+      this.#controller.setText(newValue, 'api');
+      return;
+    }
     this.#scheduleRerender();
   }
 
   disconnectedCallback(): void {
     this.#generation += 1;
     this.#stopSelfObserving();
-    this.#dispose?.();
-    this.#dispose = null;
+    this.#controller?.dispose();
+    this.#controller = null;
     const root = this.#root;
     const group = root && groups.get(root);
     if (group) {
@@ -232,6 +407,10 @@ export class TypefaceSpecimenElement extends BaseElement {
     const dirAttr = attr('dir');
     const wmAttr = attr('writing-mode');
     const modeAttr = attr('mode');
+    const chromeAttr = attr('chrome');
+    const densityAttr = attr('density');
+    const syncFieldsAttr = attr('sync-fields');
+    const syncUrlAttr = attr('sync-url');
     return {
       ...this.#props,
       fontFamily: this.#props.fontFamily ?? attr('font-family'),
@@ -239,6 +418,24 @@ export class TypefaceSpecimenElement extends BaseElement {
       mode:
         this.#props.mode ??
         (modeAttr === 'word' || modeAttr === 'phrase' || modeAttr === 'paragraph' ? modeAttr : undefined),
+      chrome:
+        this.#props.chrome ??
+        (chromeAttr === 'visible' || chromeAttr === 'shy' || chromeAttr === 'floating' || chromeAttr === 'none'
+          ? chromeAttr
+          : undefined),
+      density:
+        this.#props.density ??
+        (densityAttr === 'comfortable' || densityAttr === 'compact' ? densityAttr : undefined),
+      syncGroup: this.#props.syncGroup ?? attr('sync-group'),
+      syncFields:
+        this.#props.syncFields ??
+        (syncFieldsAttr
+          ? (syncFieldsAttr.split(',').map((s) => s.trim()).filter(Boolean) as SpecimenSyncField[])
+          : undefined),
+      syncUrl:
+        this.#props.syncUrl ??
+        (syncUrlAttr === 'hash' || syncUrlAttr === 'query' ? syncUrlAttr : undefined),
+      syncUrlPrefix: this.#props.syncUrlPrefix ?? attr('sync-url-prefix'),
       weight: this.#props.weight ?? attr('weight'),
       align:
         this.#props.align ??
@@ -271,15 +468,15 @@ export class TypefaceSpecimenElement extends BaseElement {
       this.#rerenderQueued = false;
       if (!this.#selfRendered || !this.isConnected) return;
       const generation = ++this.#generation;
-      this.#dispose?.();
-      this.#dispose = null;
+      this.#controller?.dispose();
+      this.#controller = null;
       renderSpecimenDom(this, this.#collectProps());
       void this.#boot(generation);
     });
   }
 
   #start(generation: number): void {
-    if (generation !== this.#generation || !this.isConnected || this.#dispose || this.#selfObserver) return;
+    if (generation !== this.#generation || !this.isConnected || this.#controller || this.#selfObserver) return;
     if (typeof IntersectionObserver === 'undefined' || this.getClientRects().length > 0) {
       void this.#boot(generation);
       return;
@@ -299,7 +496,7 @@ export class TypefaceSpecimenElement extends BaseElement {
     try {
       const { bindSpecimen } = await import('./controller');
       if (generation !== this.#generation || !this.isConnected) return;
-      this.#dispose = bindSpecimen(this);
+      this.#controller = bindSpecimen(this);
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('[type-specimen] failed to start', error);

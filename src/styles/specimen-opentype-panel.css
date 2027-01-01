@@ -296,6 +296,73 @@
     white-space: normal;
   }
 
+  /* Visual affordance for mutually-exclusive feature groups (radio-style dot + hairline pair divider) */
+  .tf-specimen-stack
+    .tf-opentype-group-list:has([data-exclusive-group])
+    .tf-opentype-option.tf-dropdown-row {
+    grid-template-columns: 0.55rem 2.85rem minmax(0, 1fr) auto;
+  }
+
+  .tf-specimen-stack
+    .tf-opentype-group-list:has([data-exclusive-group])
+    .tf-opentype-option.tf-dropdown-row::before {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 9999px;
+    justify-self: center;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
+
+  .tf-specimen-stack .tf-opentype-option[data-exclusive-group]::before {
+    border: 1.25px solid currentColor;
+    opacity: 0.52;
+    transition:
+      background-color var(--tf-dropdown-hover-duration) var(--tf-ease-out),
+      opacity var(--tf-dropdown-hover-duration) var(--tf-ease-out);
+  }
+
+  .tf-specimen-stack .tf-opentype-option[data-exclusive-group][aria-pressed='true']::before {
+    background-color: currentColor;
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .tf-specimen-stack .tf-opentype-option[data-exclusive-group]:hover::before {
+      opacity: 0.9;
+    }
+  }
+
+  .tf-specimen-stack
+    .tf-opentype-group-list
+    > li:has(> [data-exclusive-group='figure-style'])
+    + li:not(:has(> [data-exclusive-group='figure-style'])),
+  .tf-specimen-stack
+    .tf-opentype-group-list
+    > li:has(> [data-exclusive-group='figure-width'])
+    + li:not(:has(> [data-exclusive-group='figure-width'])),
+  .tf-specimen-stack
+    .tf-opentype-group-list
+    > li:has(> [data-exclusive-group='fraction-style'])
+    + li:not(:has(> [data-exclusive-group='fraction-style'])),
+  .tf-specimen-stack
+    .tf-opentype-group-list
+    > li:has(> [data-exclusive-group='vertical-position'])
+    + li:not(:has(> [data-exclusive-group='vertical-position'])),
+  .tf-specimen-stack
+    .tf-opentype-group-list
+    > li:has(> [data-exclusive-group='glyph-width'])
+    + li:not(:has(> [data-exclusive-group='glyph-width'])),
+  .tf-specimen-stack
+    .tf-opentype-group-list
+    > li:has(> [data-exclusive-group='east-asian-variant'])
+    + li:not(:has(> [data-exclusive-group='east-asian-variant'])) {
+    margin-top: 0.22rem;
+    padding-top: 0.22rem;
+    border-top: 1px solid var(--tf-border-soft);
+  }
+
   @media (hover: hover) {
     .tf-specimen-stack .tf-opentype-panel .tf-opentype-option.tf-dropdown-row:hover {
       background-color: var(--tf-accent-soft);
@@ -397,7 +464,13 @@
 
   @media (prefers-reduced-motion: reduce) {
     .tf-specimen-stack
-      :is(.tf-opentype-panel__action, .tf-opentype-lang-chip, .tf-opentype-option__tag, .tf-opentype-option__preview) {
+      :is(
+        .tf-opentype-panel__action,
+        .tf-opentype-lang-chip,
+        .tf-opentype-option__tag,
+        .tf-opentype-option__preview,
+        .tf-opentype-option[data-exclusive-group]::before
+      ) {
       transition-duration: 0.01ms !important;
     }
   }

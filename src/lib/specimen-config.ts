@@ -11,7 +11,13 @@ import {
   type SpecimenFeatureGroup,
   type SpecimenWeightOption,
 } from './specimen-presets';
-import type { SpecimenToolbarOptions } from './specimen-schema';
+import type {
+  SpecimenChromeMode,
+  SpecimenDensity,
+  SpecimenSyncField,
+  SpecimenToolbarOptions,
+  SpecimenUrlSyncMode,
+} from './specimen-schema';
 import { parseVariableFontStyleToken } from './font-weight-token';
 import {
   buildFontFeatureSettingsFromPlaygroundInput,
@@ -56,6 +62,8 @@ export interface SpecimenPlaygroundInput {
   fitScale?: number;
   inkPadding?: string;
   hideOnMobile?: boolean;
+  chrome?: SpecimenChromeMode;
+  density?: SpecimenDensity;
 }
 
 export interface SpecimenInput {
@@ -64,6 +72,12 @@ export interface SpecimenInput {
   weightOptions?: SpecimenWeightOption[];
   opentypeFeatureGroups?: SpecimenFeatureGroup[];
   textTrim?: boolean;
+  chrome?: SpecimenChromeMode;
+  density?: SpecimenDensity;
+  syncGroup?: string;
+  syncFields?: SpecimenSyncField[];
+  syncUrl?: SpecimenUrlSyncMode;
+  syncUrlPrefix?: string;
   toolbar?: SpecimenToolbarOptions;
   modeDefaults?: {
     word?: Partial<SpecimenPlaygroundInput>;
@@ -109,6 +123,8 @@ export interface ResolvedSpecimenBlock {
   sizeMax: number;
   inkPadding?: string;
   hideOnMobile: boolean;
+  chrome?: SpecimenChromeMode;
+  density?: SpecimenDensity;
   whiteSpace: EditorWhiteSpaceDecision;
 }
 
@@ -289,6 +305,8 @@ export function resolveSpecimen(input: SpecimenInput, options?: ResolveSpecimenO
       sizeMax: fitEnabled ? Math.max(bounds.max, fitMax) : bounds.max,
       inkPadding: item.inkPadding,
       hideOnMobile: item.hideOnMobile ?? false,
+      chrome: item.chrome ?? input.chrome,
+      density: item.density ?? input.density,
       whiteSpace: resolveEditorWhiteSpace(mode, columns, fitEnabled, true),
     };
   });

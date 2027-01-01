@@ -35,13 +35,32 @@ const GROUP_ORDER = ['Case', 'Ligatures', 'Figures', 'Stylistic Sets', 'Alternat
 type GroupName = (typeof GROUP_ORDER)[number];
 
 const GROUP_TAGS: Readonly<Record<Exclude<GroupName, 'Stylistic Sets' | 'Alternates'>, readonly string[]>> = {
-  Case: ['smcp', 'c2sc', 'case'],
+  Case: ['smcp', 'c2sc', 'pcap', 'c2pc', 'unic', 'titl', 'case'],
   Ligatures: ['liga', 'dlig', 'hlig', 'calt'],
-  Figures: ['lnum', 'onum', 'pnum', 'tnum', 'zero', 'frac'],
-  Scripts: ['sups', 'subs', 'ordn', 'sinf'],
+  Figures: ['lnum', 'onum', 'pnum', 'tnum', 'zero', 'frac', 'afrc', 'ordn'],
+  Scripts: ['sups', 'subs', 'sinf'],
 };
 
-const ALTERNATES_ORDER = ['cv01', 'cv02', 'cv03', 'cv04', 'swsh', 'fwid'] as const;
+const ALTERNATES_ORDER = [
+  'cv01',
+  'cv02',
+  'cv03',
+  'cv04',
+  'swsh',
+  'fwid',
+  'pwid',
+  'hwid',
+  'twid',
+  'qwid',
+  'jp78',
+  'jp83',
+  'jp90',
+  'jp04',
+  'smpl',
+  'trad',
+  'hojo',
+  'nlck',
+] as const;
 
 const LOCL_TAG_MAP: Readonly<Record<string, SpecimenLoclLanguage>> = {
   PLK: { lang: 'pl', code: 'PL', labelEn: 'Polish', labelZh: '波兰语' },

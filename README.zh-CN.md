@@ -18,7 +18,7 @@
 
 [English](./README.md) · **简体中文**
 
-[效果演示](#效果演示) · [核心特性](#核心组件与特性) · [方案对比](#为什么选择-typeface-kit) · [快速上手](#快速上手) · [框架适配](#框架适配与命令式挂载) · [样式与主题](#样式css-层级与暗色模式) · [字体保护](#字体保护基础设施可选) · [常见问题](#常见问题)
+[效果演示](#效果演示) · [核心特性](#核心组件与特性) · [快速上手](#快速上手) · [定制与同步](#定制化插槽与多样本同步) · [框架适配](#框架适配与命令式挂载) · [样式与主题](#样式css-层级与暗色模式) · [字体保护](#字体保护基础设施可选) · [常见问题](#常见问题)
 
 </div>
 
@@ -246,9 +246,32 @@ sp.destroy();
 
 </details>
 
+## 定制化、插槽与多样本同步
+
+`<Specimen />` 与 `<type-specimen>` 支持多种工具栏形态、细粒度控件开关、Light DOM 插槽、多样本联动、URL 状态同步与命令式 API：
+
+- **工具栏形态与密度** — 通过 `chrome` 切换 `'visible'`（默认常显）、`'shy'`（悬停/聚焦显隐）、`'floating'`（底部悬浮栏）或 `'none'`（无头模式）；通过 `density` 切换 `'comfortable'` 或 `'compact'`。
+- **细粒度控件开关** — 在 `toolbar` 中按需独立开关任意控件（`weight`、`size`、`lineHeight`、`letterSpacing`、`align`、`columns`、`openType`、`swatches`、`presets`、`syncToggle`、`mobileDrawer`）；点击滑块数值可直接键入精确数字。
+- **Light DOM 扩展插槽** — 通过 `toolbar-start`、`toolbar-end` 与 `after-editor` 插槽注入自定义按钮或说明（Astro 插槽或 `<type-specimen>` 内的 `<div data-slot="toolbar-end">`）。
+- **多样本同步与可分享链接** — 为多个样本设置相同的 `syncGroup`（及可选 `syncFields`）即可实时联动编辑；开启 `syncUrl: 'hash' | 'query'` 可将当前样本状态同步到 URL 以便分享。
+- **命令式 API** — 直接在 `<type-specimen>` 元素上调用 `getState()`、`setState(patch)`、`setText(text)`、`setAxis(tag, value)`、`toggleFeature(tag)`、`setSwatch(swatch)`、`reset()` 与 `getCss()`。
+
+```html
+<type-specimen
+  font-family="MyDisplay"
+  chrome="shy"
+  density="compact"
+  sync-group="hero"
+  sync-url="hash"
+  text="Typography"
+>
+  <a data-slot="toolbar-end" href="/license">购买授权</a>
+</type-specimen>
+```
+
 ## 自定义事件
 
-两个元素均会派发可冒泡、可穿透 Shadow DOM（`composed: true`）的 `CustomEvent`：
+两个元素均会派发可冒泡、可穿透 Shadow DOM（`composed: true`）的 `CustomEvent`（`tf-change` 额外包含 `source: 'user' | 'sync' | 'api'` 与当前 `swatch`）：
 
 | 元素 | 事件列表 |
 | --- | --- |
@@ -269,7 +292,7 @@ sp.destroy();
 
 ### 设计令牌与暗色模式
 
-默认主题内置零依赖的 **shadcn/ui（New York / Zinc）** 视觉风格，覆盖全部交互控件：自定义填充轨道 `<Slider>`（由 `--tf-range-progress` 驱动）、带勾选标记的 `<Select>` 下拉菜单、`<Toggle>` / `<Badge>` 胶囊、`<Input>` 搜索框、`ToggleGroup` 分段控件、`shadow-xs` 微阴影以及 `--tf-ring` 焦点环。暗色模式开箱支持 `prefers-color-scheme: dark`、`[data-theme='dark']` 与 `.dark`。
+默认主题内置零依赖的 **shadcn/ui（New York / Zinc）** 视觉风格与零优先级 `:where(:root)` 默认变量，覆盖全部交互控件：自定义填充轨道 `<Slider>`（由 `--tf-range-progress` 驱动）、带勾选标记的 `<Select>` 下拉菜单、`<Toggle>` / `<Badge>` 胶囊、`<Input>` 搜索框、`ToggleGroup` 分段控件、`shadow-xs` 微阴影以及 `--tf-ring` 焦点环。暗色模式开箱支持 `prefers-color-scheme: dark`、`[data-theme='dark']` 与 `.dark`，也可在任意容器上使用 `.tf-light`、`.tf-dark` 或 `data-tf-theme="light" | "dark"` 创建局部明暗主题岛。
 
 在更高优先级的层（如 `@layer features`）中覆盖 `--tf-*` 令牌即可定制视觉风格：
 
@@ -406,7 +429,7 @@ export default defineConfig({
 可以。所有交互能力都基于零 Astro 运行时的纯 Web Components（`<type-specimen>` 与 `<glyph-inspector>`），可直接通过 `@pygmalion-y/typeface-kit/elements`、React/Vue/Svelte/Solid 适配器或零构建 CDN 脚本使用。
 
 **支持可变字体与 OpenType 特性吗？**
-支持。两个组件均原生支持多轴 `fvar` 可变字体、OpenType 特性开关与 `locl` 语言切换；在 Astro 中省略 `<GlyphsInspector />` 的 `categories` 时，构建期会自动从字体文件解析 Unicode 分组、变体轴与特性。
+支持。两个组件均原生支持多轴 `fvar` 可变字体、遵循 CSS Fonts Level 4 互斥规范的 OpenType 特性开关（如 `lnum`/`onum`、`pnum`/`tnum`、`frac`/`afrc`、`sups`/`subs`/`sinf`、字宽与东亚字形标准，以及保持 `smcp`+`c2sc` 与 `ordn` 可组合的成对大小写互斥）与 `locl` 语言切换；在 Astro 中省略 `<GlyphsInspector />` 的 `categories` 时，构建期会自动从字体文件解析 Unicode 分组、变体轴与特性。
 
 **如何在不提供 `.otf` 文件的情况下检视 `.woff2` 字体？**
 可以在客户端通过 `registerWoff2Decoder` 注册一次 WOFF2 解码器（如 `wawoff2`），或者直接启用 `prebaked-json` / `endpoint` 受保护模式，让客户端完全不下载原始字体文件。

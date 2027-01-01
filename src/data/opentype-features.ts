@@ -4,7 +4,13 @@ export interface TypefaceWeightOption {
   value: string;
 }
 
-export type OpenTypeExclusiveGroup = 'figure-style' | 'figure-width' | 'vertical-position';
+export type OpenTypeExclusiveGroup =
+  | 'figure-style'
+  | 'figure-width'
+  | 'fraction-style'
+  | 'vertical-position'
+  | 'glyph-width'
+  | 'east-asian-variant';
 export type OpenTypeFeatureCategory = 'alternates' | 'case-ligatures' | 'figures' | 'internal';
 
 export interface OpenTypeFeatureMeta {
@@ -36,6 +42,8 @@ export const OPENTYPE_SHOWCASE_ORDER: readonly string[] = [
   'onum',
   'zero',
   'frac',
+  'afrc',
+  'ordn',
   'locl',
   'dlig',
   'calt',
@@ -45,14 +53,19 @@ export const OPENTYPE_SHOWCASE_ORDER: readonly string[] = [
   'ss04',
   'case',
   'c2sc',
+  'pcap',
+  'c2pc',
+  'unic',
+  'titl',
   'hlig',
   'pnum',
   'tnum',
   'sups',
   'subs',
-  'ordn',
   'sinf',
   'fwid',
+  'hwid',
+  'pwid',
 ];
 
 /**
@@ -73,6 +86,34 @@ export const OPENTYPE_FEATURES: Readonly<Record<string, OpenTypeFeatureMeta>> = 
     tag: 'c2sc',
     label: 'Capitals to Small Caps',
     labelZh: '大写转小型大写',
+    category: 'case-ligatures',
+    previewSample: 'AB',
+  },
+  pcap: {
+    tag: 'pcap',
+    label: 'Petite Caps',
+    labelZh: '微型大写字母',
+    category: 'case-ligatures',
+    previewSample: 'Aa',
+  },
+  c2pc: {
+    tag: 'c2pc',
+    label: 'Capitals to Petite Caps',
+    labelZh: '大写转微型大写',
+    category: 'case-ligatures',
+    previewSample: 'AB',
+  },
+  unic: {
+    tag: 'unic',
+    label: 'Unicase',
+    labelZh: '单大小写',
+    category: 'case-ligatures',
+    previewSample: 'Aa',
+  },
+  titl: {
+    tag: 'titl',
+    label: 'Titling',
+    labelZh: '标题体字形',
     category: 'case-ligatures',
     previewSample: 'AB',
   },
@@ -140,7 +181,29 @@ export const OPENTYPE_FEATURES: Readonly<Record<string, OpenTypeFeatureMeta>> = 
     previewSample: '111',
   },
   zero: { tag: 'zero', label: 'Slashed Zero', labelZh: '斜杠零', category: 'figures', previewSample: '0' },
-  frac: { tag: 'frac', label: 'Fractions', labelZh: '分数', category: 'figures', previewSample: '1/2' },
+  frac: {
+    tag: 'frac',
+    label: 'Fractions',
+    labelZh: '分数',
+    category: 'figures',
+    exclusiveGroup: 'fraction-style',
+    previewSample: '1/2',
+  },
+  afrc: {
+    tag: 'afrc',
+    label: 'Alternative Fractions',
+    labelZh: '堆叠分数',
+    category: 'figures',
+    exclusiveGroup: 'fraction-style',
+    previewSample: '1/2',
+  },
+  ordn: {
+    tag: 'ordn',
+    label: 'Ordinals',
+    labelZh: '序数上标',
+    category: 'figures',
+    previewSample: '1a',
+  },
   sups: {
     tag: 'sups',
     label: 'Superscript',
@@ -157,14 +220,6 @@ export const OPENTYPE_FEATURES: Readonly<Record<string, OpenTypeFeatureMeta>> = 
     exclusiveGroup: 'vertical-position',
     previewSample: '12',
   },
-  ordn: {
-    tag: 'ordn',
-    label: 'Ordinals',
-    labelZh: '序数上标',
-    category: 'figures',
-    exclusiveGroup: 'vertical-position',
-    previewSample: '1a',
-  },
   sinf: {
     tag: 'sinf',
     label: 'Scientific Inferiors',
@@ -173,7 +228,100 @@ export const OPENTYPE_FEATURES: Readonly<Record<string, OpenTypeFeatureMeta>> = 
     exclusiveGroup: 'vertical-position',
     previewSample: '12',
   },
-  fwid: { tag: 'fwid', label: 'Full Widths', labelZh: '全角字形', category: 'alternates', previewSample: '(A)' },
+  fwid: {
+    tag: 'fwid',
+    label: 'Full Widths',
+    labelZh: '全角字形',
+    category: 'alternates',
+    exclusiveGroup: 'glyph-width',
+    previewSample: '(A)',
+  },
+  pwid: {
+    tag: 'pwid',
+    label: 'Proportional Widths',
+    labelZh: '比例字宽',
+    category: 'alternates',
+    exclusiveGroup: 'glyph-width',
+    previewSample: '(A)',
+  },
+  hwid: {
+    tag: 'hwid',
+    label: 'Half Widths',
+    labelZh: '半角字形',
+    category: 'alternates',
+    exclusiveGroup: 'glyph-width',
+    previewSample: '(A)',
+  },
+  twid: {
+    tag: 'twid',
+    label: 'Third Widths',
+    labelZh: '三分之一角字形',
+    category: 'alternates',
+    exclusiveGroup: 'glyph-width',
+  },
+  qwid: {
+    tag: 'qwid',
+    label: 'Quarter Widths',
+    labelZh: '四分之一角字形',
+    category: 'alternates',
+    exclusiveGroup: 'glyph-width',
+  },
+  jp78: {
+    tag: 'jp78',
+    label: 'JIS78 Forms',
+    labelZh: 'JIS78 字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
+  jp83: {
+    tag: 'jp83',
+    label: 'JIS83 Forms',
+    labelZh: 'JIS83 字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
+  jp90: {
+    tag: 'jp90',
+    label: 'JIS90 Forms',
+    labelZh: 'JIS90 字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
+  jp04: {
+    tag: 'jp04',
+    label: 'JIS2004 Forms',
+    labelZh: 'JIS2004 字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
+  smpl: {
+    tag: 'smpl',
+    label: 'Simplified Forms',
+    labelZh: '简体字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
+  trad: {
+    tag: 'trad',
+    label: 'Traditional Forms',
+    labelZh: '繁体字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
+  hojo: {
+    tag: 'hojo',
+    label: 'Hojo Kanji Forms',
+    labelZh: '补助汉字字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
+  nlck: {
+    tag: 'nlck',
+    label: 'NLC Kanji Forms',
+    labelZh: 'NLC 汉字字形',
+    category: 'alternates',
+    exclusiveGroup: 'east-asian-variant',
+  },
   ss01: { tag: 'ss01', label: 'Stylistic Set 1', labelZh: '风格集 1', category: 'alternates', previewSample: 'a' },
   ss02: { tag: 'ss02', label: 'Stylistic Set 2', labelZh: '风格集 2', category: 'alternates', previewSample: 'eg' },
   ss03: { tag: 'ss03', label: 'Stylistic Set 3', labelZh: '风格集 3', category: 'alternates', previewSample: 'Q' },
@@ -224,7 +372,21 @@ export const OPENTYPE_EXCLUSIVE_GROUPS: Readonly<Record<string, OpenTypeExclusiv
     .map((meta) => [meta.tag, meta.exclusiveGroup]),
 );
 
-/** Mutually-exclusive OpenType feature map: enabling a tag disables every other tag in the same group. */
+/**
+ * Pairwise / group-vs-group conflicts that cannot be represented as a single flat `exclusiveGroup`
+ * (for example, `smcp` + `c2sc` combine for `all-small-caps`, while conflicting with `pcap`/`c2pc`,
+ * `unic`, and `titl` per CSS Fonts Level 4 `font-variant-caps`).
+ */
+const OPENTYPE_PAIRWISE_EXCLUSIONS: Readonly<Record<string, readonly string[]>> = {
+  smcp: ['pcap', 'c2pc', 'unic', 'titl'],
+  c2sc: ['pcap', 'c2pc', 'unic', 'titl'],
+  pcap: ['smcp', 'c2sc', 'unic', 'titl'],
+  c2pc: ['smcp', 'c2sc', 'unic', 'titl'],
+  unic: ['smcp', 'c2sc', 'pcap', 'c2pc', 'titl'],
+  titl: ['smcp', 'c2sc', 'pcap', 'c2pc', 'unic'],
+};
+
+/** Mutually-exclusive OpenType feature map: enabling a tag disables every conflicting tag. */
 export const OPENTYPE_EXCLUSIVE_FEATURES: Readonly<Record<string, readonly string[]>> = (() => {
   const byGroup = new Map<OpenTypeExclusiveGroup, string[]>();
   for (const meta of Object.values(OPENTYPE_FEATURES)) {
@@ -233,11 +395,30 @@ export const OPENTYPE_EXCLUSIVE_FEATURES: Readonly<Record<string, readonly strin
     list.push(meta.tag);
     byGroup.set(meta.exclusiveGroup, list);
   }
-  const out: Record<string, readonly string[]> = {};
+  const merged = new Map<string, Set<string>>();
+  const addConflict = (a: string, b: string) => {
+    if (a === b) return;
+    let set = merged.get(a);
+    if (!set) {
+      set = new Set();
+      merged.set(a, set);
+    }
+    set.add(b);
+  };
   for (const tags of byGroup.values()) {
     for (const tag of tags) {
-      out[tag] = tags.filter((other) => other !== tag);
+      for (const other of tags) addConflict(tag, other);
     }
+  }
+  for (const [tag, conflicts] of Object.entries(OPENTYPE_PAIRWISE_EXCLUSIONS)) {
+    for (const other of conflicts) {
+      addConflict(tag, other);
+      addConflict(other, tag);
+    }
+  }
+  const out: Record<string, readonly string[]> = {};
+  for (const [tag, conflicts] of merged) {
+    out[tag] = [...conflicts];
   }
   return out;
 })();

@@ -17,7 +17,13 @@ import { KIT_SPECIMEN_ICON_NAMES } from './ui/kit-icons';
 import SpecimenBlock from './SpecimenBlock.astro';
 import { getOpenTypeFeatureMeta } from '../data/opentype-features';
 import { resolveSpecimen, type SpecimenInput } from '../lib/specimen-config';
-import type { SpecimenToolbarOptions } from '../lib/specimen-schema';
+import type {
+  SpecimenChromeMode,
+  SpecimenDensity,
+  SpecimenSyncField,
+  SpecimenToolbarOptions,
+  SpecimenUrlSyncMode,
+} from '../lib/specimen-schema';
 import { inspectFontCapabilities, type SpecimenLoclLanguage } from '../node/font-capabilities';
 import { readFontFeatureUiNames, resolveFeatureOptionLabel } from '../node/opentype-feature-names';
 import { measureWordWidthEm, prefitFontSizeCss } from '../node/word-width';
@@ -33,6 +39,12 @@ interface Props {
   locale?: string;
   labels?: Partial<SpecimenLabels>;
   toolbar?: SpecimenToolbarOptions;
+  chrome?: SpecimenChromeMode;
+  density?: SpecimenDensity;
+  syncGroup?: string;
+  syncFields?: readonly SpecimenSyncField[];
+  syncUrl?: SpecimenUrlSyncMode;
+  syncUrlPrefix?: string;
   loclLanguages?: readonly SpecimenLoclLanguage[];
   formatWeight?: (label: string) => string;
   formatOpenTypeGroup?: (label: string, explicitZh?: string) => string;
@@ -49,6 +61,12 @@ const {
   locale = 'en',
   labels: labelsProp,
   toolbar: toolbarProp,
+  chrome: chromeProp,
+  density: densityProp,
+  syncGroup: syncGroupProp,
+  syncFields: syncFieldsProp,
+  syncUrl: syncUrlProp,
+  syncUrlPrefix: syncUrlPrefixProp,
   loclLanguages: loclLanguagesProp,
   formatWeight,
   formatOpenTypeGroup,
@@ -59,6 +77,12 @@ const {
 
 const labels = mergeSpecimenLabels(labelsProp);
 const mergedToolbar: SpecimenToolbarOptions = { ...section.toolbar, ...toolbarProp };
+const resolvedChrome = chromeProp ?? section.chrome ?? 'visible';
+const resolvedDensity = densityProp ?? section.density ?? 'comfortable';
+const resolvedSyncGroup = syncGroupProp ?? section.syncGroup;
+const resolvedSyncFields = syncFieldsProp ?? section.syncFields;
+const resolvedSyncUrl = syncUrlProp ?? section.syncUrl ?? false;
+const resolvedSyncUrlPrefix = syncUrlPrefixProp ?? section.syncUrlPrefix;
 const fontFamily = fontSource?.fontFamily ?? fontFamilyProp ?? 'var(--tf-font-ui)';
 const isZhLocale = locale.toLowerCase().startsWith('zh');
 
@@ -104,6 +128,7 @@ const prefits = blocks.map((block) => {
 <div
   class:list={['tf-specimen-stack', 'typeface-specimen-stack', className]}
   data-text-trim={section.textTrim ? 'true' : undefined}
+  data-density={resolvedDensity !== 'comfortable' ? resolvedDensity : undefined}
   data-nosnippet
   style={{ '--tf-specimen-font-family': fontFamily }}
 >
@@ -117,6 +142,12 @@ const prefits = blocks.map((block) => {
       weightSet={weightSets[block.weightSet]!}
       axes={axes}
       toolbar={mergedToolbar}
+      chrome={block.chrome ?? resolvedChrome}
+      density={block.density ?? resolvedDensity}
+      syncGroup={resolvedSyncGroup}
+      syncFields={resolvedSyncFields}
+      syncUrl={block.index === 0 ? resolvedSyncUrl : false}
+      syncUrlPrefix={resolvedSyncUrlPrefix}
       prefit={prefits[block.index]}
       labels={labels}
       locale={locale}

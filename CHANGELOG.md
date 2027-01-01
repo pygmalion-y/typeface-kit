@@ -4,6 +4,32 @@ All notable changes to `@pygmalion-y/typeface-kit` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-31
+
+### Added
+- **Chrome & density presets** on `<Specimen />` and `<type-specimen>`: `chrome` (`'visible' | 'shy' | 'floating' | 'none'`) and `density` (`'comfortable' | 'compact'`), configurable per section, per playground, or via HTML attributes.
+- **Granular toolbar composition**: toggle individual controls via `toolbar` (`weight`, `size`, `lineHeight`, `letterSpacing`, `align`, `columns`, `openType`, `swatches`, `presets`, `syncToggle`, `mobileDrawer`).
+- **Built-in foundry controls**: foreground/background color swatches (`toolbar.swatches`), text presets (`toolbar.presets`), inline click-to-edit numeric slider values, and a collapsible mobile toolbar drawer (`toolbar.mobileDrawer`).
+- **Multi-specimen sync & URL persistence**: link multiple specimens with `syncGroup` / `syncFields` (plus optional `toolbar.syncToggle`) using loop-guarded broadcasting, and opt into shareable URL state via `syncUrl: 'hash' | 'query'` and `syncUrlPrefix`.
+- **Light DOM extension slots**: inject custom buttons or captions via `toolbar-start`, `toolbar-end`, and `after-editor` slots in Astro `<Specimen />` and `<type-specimen>` (preserved across client re-renders).
+- **Imperative controller API**: call `getState()`, `setState()`, `setText()`, `setAxis()`, `toggleFeature()`, `setSwatch()`, `reset()`, and `getCss()` directly on `<type-specimen>` or the handle returned by `bindSpecimen()`.
+- **Scoped theme islands**: added `.tf-light` / `.tf-dark` and `[data-tf-theme='light'|'dark']` overrides in `styles/tokens.css`, alongside `:where(:root)` zero-specificity token defaults.
+- Added EN and ZH-CN localization strings (`presetsLabel`, `swatchesLabel`, `swatchReset`, `syncAllLabel`, `mobileMoreLabel`, `editValueAria`) and `sliders` / `link` icons.
+
+### Changed
+- **Breaking:** `<Specimen />` and `<type-specimen>` now default to `chrome="visible"` instead of hover-reveal. Pass `chrome="shy"` to keep the minimal hover-reveal toolbar.
+- **Breaking:** `bindSpecimen(host)` now returns a `SpecimenControllerHandle` (with `.dispose()` and imperative state methods) instead of a bare `() => void` cleanup function.
+- Extended `tf-change` event details with `source: 'user' | 'sync' | 'api'` and `swatch: { fg: string; bg: string } | null`.
+- Aligned OpenType selector mutual exclusivity with CSS Fonts Level 4 and OpenType best practices:
+  - Removed `ordn` (Ordinals) from `vertical-position` so it behaves as an independent contextual numeric toggle alongside `zero` and `frac`, and moved `ordn` under `Figures` in default presets and `inspectFontCapabilities()`.
+  - Added exclusive groups for `fraction-style` (`frac` / `afrc`), `glyph-width` (`fwid` / `pwid` / `hwid` / `twid` / `qwid`), and `east-asian-variant` (`jp78` / `jp83` / `jp90` / `jp04` / `smpl` / `trad` / `hojo` / `nlck`), plus pairwise caps exclusivity so `smcp`+`c2sc` and `pcap`+`c2pc` remain combinable while conflicting with each other, `unic`, and `titl`.
+  - Updated `normalizeExclusiveFeatures()` to use last-wins conflict resolution matching CSS `font-feature-settings` cascade order.
+  - Added subtle radio-dot indicators and hairline pair dividers in `styles/specimen-opentype-panel.css` for `[data-exclusive-group]` options.
+
+### Fixed
+- Fixed `<type-specimen>` weight picker getting stuck at the initial `wght` value when `toolbar.axes` is disabled: `SpecimenBlock.astro` no longer emits a bare `"wght"` inline `--tf-editor-font-variation-settings` declaration when axis sliders are off, and `SpecimenController` (`scripts/specimen/controller.ts`) now hydrates initial `--tf-editor-font-variation-settings` axes into `state.axes` on init.
+- Fixed italic options in the paired `Roman | Italic` weight picker rendering upright by raising `.tf-dropdown-option--italic` specificity to `.tf-dropdown-panel .tf-select-option.tf-dropdown-option--italic` in `styles/ui-controls.css` so it is no longer overridden by `font: inherit`.
+
 ## [0.1.5] - 2026-12-30
 
 ### Fixed
