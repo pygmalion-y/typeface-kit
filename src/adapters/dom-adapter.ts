@@ -14,6 +14,7 @@ import {
 import type { SpecimenRenderProps } from '../scripts/specimen/render';
 import type {
   GlyphAxisChangeDetail,
+  GlyphCopyDetail,
   GlyphFontErrorDetail,
   GlyphFontLoadDetail,
   GlyphInspectorReadyDetail,
@@ -35,6 +36,7 @@ export interface GlyphInspectorEventHandlers {
   onGlyphSelect?: (detail: GlyphSelectDetail) => void;
   onAxisChange?: (detail: GlyphAxisChangeDetail) => void;
   onOutlineToggle?: (detail: GlyphOutlineToggleDetail) => void;
+  onGlyphCopy?: (detail: GlyphCopyDetail) => void;
   onFontLoad?: (detail: GlyphFontLoadDetail) => void;
   onFontError?: (detail: GlyphFontErrorDetail) => void;
 }
@@ -70,6 +72,7 @@ const GLYPH_META_KEYS = new Set([
   'onGlyphSelect',
   'onAxisChange',
   'onOutlineToggle',
+  'onGlyphCopy',
   'onFontLoad',
   'onFontError',
   'className',
@@ -154,6 +157,7 @@ export function bindGlyphInspectorEvents(el: EventTarget, handlers: GlyphInspect
   listen('tf-glyph-select', handlers.onGlyphSelect);
   listen('tf-axis-change', handlers.onAxisChange);
   listen('tf-outline-toggle', handlers.onOutlineToggle);
+  listen('tf-glyph-copy', handlers.onGlyphCopy);
   listen('tf-font-load', handlers.onFontLoad);
   listen('tf-font-error', handlers.onFontError);
   return () => ac.abort();
@@ -207,6 +211,7 @@ export function mountGlyphInspector(
     onGlyphSelect: props.onGlyphSelect,
     onAxisChange: props.onAxisChange,
     onOutlineToggle: props.onOutlineToggle,
+    onGlyphCopy: props.onGlyphCopy,
     onFontLoad: props.onFontLoad,
     onFontError: props.onFontError,
   };
@@ -215,6 +220,7 @@ export function mountGlyphInspector(
     onGlyphSelect: (d) => currentHandlers.onGlyphSelect?.(d),
     onAxisChange: (d) => currentHandlers.onAxisChange?.(d),
     onOutlineToggle: (d) => currentHandlers.onOutlineToggle?.(d),
+    onGlyphCopy: (d) => currentHandlers.onGlyphCopy?.(d),
     onFontLoad: (d) => currentHandlers.onFontLoad?.(d),
     onFontError: (d) => currentHandlers.onFontError?.(d),
   });
@@ -228,6 +234,7 @@ export function mountGlyphInspector(
         onGlyphSelect: next.onGlyphSelect,
         onAxisChange: next.onAxisChange,
         onOutlineToggle: next.onOutlineToggle,
+        onGlyphCopy: next.onGlyphCopy,
         onFontLoad: next.onFontLoad,
         onFontError: next.onFontError,
       };

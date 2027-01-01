@@ -49,6 +49,10 @@ const SPECIMEN_PROP_KEYS = [
   'lang',
   'dir',
   'writingMode',
+  'textCase',
+  'kerning',
+  'autoOpsz',
+  'waterfallSizes',
   'fit',
   'fitMin',
   'fitMax',
@@ -59,6 +63,7 @@ const SPECIMEN_PROP_KEYS = [
   'featureGroups',
   'loclLanguages',
   'axes',
+  'namedInstances',
   'axisValues',
   'toolbar',
   'labels',
@@ -79,10 +84,14 @@ const GLYPH_PROP_KEYS = [
   'weightOptions',
   'selectedWeight',
   'variableFont',
+  'namedInstances',
   'glyphIds',
   'initial',
   'canvasCursor',
   'searchable',
+  'categoryTabs',
+  'showBbox',
+  'showDirection',
   'layout',
   'density',
   'locale',
@@ -126,6 +135,13 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
         setAxis: (tag: string, value: number) => elRef.value?.setAxis(tag, value),
         toggleFeature: (tag: string, enabled?: boolean) => elRef.value?.toggleFeature(tag, enabled),
         setSwatch: (swatch: Parameters<TypefaceSpecimenElement['setSwatch']>[0]) => elRef.value?.setSwatch(swatch),
+        setInstance: (name: string) => elRef.value?.setInstance(name) ?? false,
+        setTextCase: (textCase: Parameters<TypefaceSpecimenElement['setTextCase']>[0]) =>
+          elRef.value?.setTextCase(textCase),
+        setKerning: (enabled: boolean) => elRef.value?.setKerning(enabled),
+        setAutoOpsz: (enabled: boolean) => elRef.value?.setAutoOpsz(enabled),
+        toggleAxisAnimation: (tag: string, playing?: boolean) => elRef.value?.toggleAxisAnimation(tag, playing),
+        stopAllAnimations: () => elRef.value?.stopAllAnimations(),
         reset: () => elRef.value?.reset(),
         getCss: () => elRef.value?.getCss() ?? '',
       });
@@ -169,7 +185,7 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
   const GlyphsInspector = runtime.defineComponent({
     name: 'GlyphsInspector',
     props: [...GLYPH_PROP_KEYS],
-    emits: ['ready', 'glyph-select', 'axis-change', 'outline-toggle', 'font-load', 'font-error'],
+    emits: ['ready', 'glyph-select', 'axis-change', 'outline-toggle', 'glyph-copy', 'font-load', 'font-error'],
     setup(
       props: GlyphInspectorAdapterProps,
       ctx: {
@@ -194,6 +210,14 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
         setAxes: (coords: Readonly<Record<string, number>>) => elRef.value?.setAxes(coords),
         toggleOutlines: (enabled?: boolean) => elRef.value?.toggleOutlines(enabled),
         setSearch: (query: string) => elRef.value?.setSearch(query),
+        setZoom: (zoom: number) => elRef.value?.setZoom(zoom),
+        resetView: () => elRef.value?.resetView(),
+        setOverlays: (patch: Parameters<GlyphInspectorElement['setOverlays']>[0]) => elRef.value?.setOverlays(patch),
+        setInstance: (name: string) => elRef.value?.setInstance(name) ?? false,
+        setCategory: (name: string | null) => elRef.value?.setCategory(name),
+        copyGlyph: (format?: Parameters<GlyphInspectorElement['copyGlyph']>[0]) =>
+          elRef.value?.copyGlyph(format) ?? Promise.resolve(null),
+        getGlyphSvg: () => elRef.value?.getGlyphSvg() ?? null,
       });
 
       runtime.onMounted(() => {
@@ -205,6 +229,7 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
           onGlyphSelect: (detail) => ctx.emit('glyph-select', detail),
           onAxisChange: (detail) => ctx.emit('axis-change', detail),
           onOutlineToggle: (detail) => ctx.emit('outline-toggle', detail),
+          onGlyphCopy: (detail) => ctx.emit('glyph-copy', detail),
           onFontLoad: (detail) => ctx.emit('font-load', detail),
           onFontError: (detail) => ctx.emit('font-error', detail),
         });

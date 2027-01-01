@@ -81,7 +81,43 @@
     font-style: var(--tf-editor-font-style, normal);
     font-feature-settings: var(--tf-editor-font-feature-settings, normal);
     font-variation-settings: var(--tf-editor-font-variation-settings, normal);
+    font-optical-sizing: var(--tf-editor-font-optical-sizing, auto);
+    font-kerning: var(--tf-editor-font-kerning, normal);
+    text-transform: var(--tf-editor-text-transform, none);
     writing-mode: var(--tf-editor-writing-mode, horizontal-tb);
+  }
+
+  .tf-waterfall {
+    display: flex;
+    flex-direction: column;
+    font-family: var(--tf-specimen-font-family, inherit);
+    font-optical-sizing: var(--tf-editor-font-optical-sizing, auto);
+    font-kerning: var(--tf-editor-font-kerning, normal);
+    text-transform: var(--tf-editor-text-transform, none);
+  }
+
+  .tf-waterfall-row {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+
+  .tf-waterfall-row .tf-specimen-editor,
+  .tf-waterfall-sample {
+    font-size: var(--tf-waterfall-size, 24px);
+    min-width: 0;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
+  }
+
+  .tf-axis-play-btn [data-icon='pause'],
+  .tf-axis-play-btn[aria-pressed='true'] [data-icon='play'] {
+    display: none;
+  }
+
+  .tf-axis-play-btn[aria-pressed='true'] [data-icon='pause'] {
+    display: block;
   }
 
   .tf-specimen-editor[data-cols='2'] {
@@ -227,8 +263,48 @@
   }
 
   .tf-gi-unicode-tag,
+  .tf-gi-copy-menu-wrap,
   .tf-gi-slot--canvas-actions {
     pointer-events: auto;
+  }
+
+  .tf-gi-copy-menu-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .tf-gi-copy-menu {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: 0;
+    z-index: 25;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tf-gi-canvas-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .tf-gi-overlays,
+  .tf-gi-zoom-controls,
+  .tf-gi-cat-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .tf-gi-cat-tabs {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .tf-gi-root[data-zoomed='true'] .tf-gi-canvas {
+    touch-action: none;
   }
 
   .metric-label {
@@ -282,7 +358,9 @@
   .tf-gi-status[hidden],
   .tf-gi-status__retry[hidden],
   .tf-gi-variant-chip[hidden],
-  .tf-gi-meta-detail[hidden] {
+  .tf-gi-meta-detail[hidden],
+  .tf-gi-copy-menu[hidden],
+  .metric-label[hidden] {
     display: none;
   }
 }

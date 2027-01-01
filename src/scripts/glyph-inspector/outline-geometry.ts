@@ -340,3 +340,173 @@ export function layoutMetricValuePositions(input: MetricValueLayoutInput): Metri
     ],
   };
 }
+
+export const GLYPH_CANVAS_MIN_ZOOM = 1;
+export const GLYPH_CANVAS_MAX_ZOOM = 8;
+
+export interface CanvasViewport {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
+
+export const DEFAULT_CANVAS_VIEWPORT: CanvasViewport = { zoom: 1, panX: 0, panY: 0 };
+
+export function clampCanvasZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return GLYPH_CANVAS_MIN_ZOOM;
+  return clamp(zoom, GLYPH_CANVAS_MIN_ZOOM, GLYPH_CANVAS_MAX_ZOOM);
+}
+
+export function clampCanvasViewport(
+  viewport: Partial<CanvasViewport> | undefined,
+  width: number,
+  height: number,
+): CanvasViewport {
+  const zoom = clampCanvasZoom(viewport?.zoom ?? GLYPH_CANVAS_MIN_ZOOM);
+  if (zoom <= 1.001) return { zoom: 1, panX: 0, panY: 0 };
+  const maxPanX = Math.max(0, (Number.isFinite(width) ? width : 0) * zoom);
+  const maxPanY = Math.max(0, (Number.isFinite(height) ? height : 0) * zoom);
+  const rawX = Number.isFinite(viewport?.panX) ? viewport!.panX! : 0;
+  const rawY = Number.isFinite(viewport?.panY) ? viewport!.panY! : 0;
+  return {
+    zoom,
+    panX: clamp(rawX, -maxPanX, maxPanX),
+    panY: clamp(rawY, -maxPanY, maxPanY),
+  };
+}
+
+export function zoomViewportAroundPoint(
+  current: CanvasViewport,
+  nextZoom: number,
+  pivotX: number,
+  pivotY: number,
+  width: number,
+  height: number,
+): CanvasViewport {
+  const z2 = clampCanvasZoom(nextZoom);
+  if (z2 <= 1.001) return { zoom: 1, panX: 0, panY: 0 };
+  const z1 = clampCanvasZoom(current.zoom);
+  const cx = width / 2;
+  const cy = height / 2;
+  const ratio = z2 / z1;
+  const panX = (pivotX - cx) * (1 - ratio) + current.panX * ratio;
+  const panY = (pivotY - cy) * (1 - ratio) + current.panY * ratio;
+  return clampCanvasViewport({ zoom: z2, panX, panY }, width, height);
+}
+
+export interface ContourStartInfo {
+  contourIndex: number;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  signedArea: number;
+  winding: 'cw' | 'ccw';
+}
+
+function segmentMidpoint(seg: ContourSegment): Point2D | null {
+  if (seg.type === 'C') {
+    const t = 0.5;
+    const mt = 1 - t;
+    return {
+      x: mt * mt * mt * seg.sx + 3 * mt * mt * t * seg.c1x + 3 * mt * t * t * seg.c2x + t * t * t * seg.ex,
+      y: mt * mt * mt * seg.sy + 3 * mt * mt * t * seg.c1y + 3 * mt * t * t * seg.c2y + t * t * t * seg.ey,
+    };
+  }
+  if (seg.type === 'Q') {
+    return {
+      x: 0.25 * seg.sx + 0.5 * seg.c1x + 0.25 * seg.ex,
+      y: 0.25 * seg.sy + 0.5 * seg.c1y + 0.25 * seg.ey,
+    };
+  }
+  return null;
+}
+
+export function extractContourStarts(commands: readonly PathCmd[]): ContourStartInfo[] {
+  const contours = normalizeClosedContours(commands);
+  const out: ContourStartInfo[] = [];
+
+  contours.forEach((segs, contourIndex) => {
+    const first = segs[0];
+    if (!first) return;
+    const [dx, dy] = outgoingTangent(first);
+    const len = Math.hypot(dx, dy);
+    const tx = len > EPS ? dx / len : 1;
+    const ty = len > EPS ? dy / len : 0;
+
+    let area2 = 0;
+    for (const seg of segs) {
+      const mid = segmentMidpoint(seg);
+      if (mid) {
+        area2 += seg.sx * mid.y - mid.x * seg.sy;
+        area2 += mid.x * seg.ey - seg.ex * mid.y;
+      } else {
+        area2 += seg.sx * seg.ey - seg.ex * seg.sy;
+      }
+    }
+    const signedArea = area2 * 0.5;
+    out.push({
+      contourIndex,
+      x: first.sx,
+      y: first.sy,
+      tx,
+      ty,
+      signedArea,
+      winding: signedArea < 0 ? 'cw' : 'ccw',
+    });
+  });
+
+  return out;
+}
+
+export type GlyphNodeKind = 'corner' | 'smooth' | 'handle';
+
+export interface HoveredGlyphNode {
+  kind: GlyphNodeKind;
+  x: number;
+  y: number;
+  distPx: number;
+  index: number;
+}
+
+export function findNearestGlyphNode(
+  nodes: ClassifiedGlyphNodes,
+  originX: number,
+  yBaseline: number,
+  scale: number,
+  pointerX: number,
+  pointerY: number,
+  maxDistPx = 12,
+): HoveredGlyphNode | null {
+  if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(pointerX) || !Number.isFinite(pointerY)) {
+    return null;
+  }
+  let best: HoveredGlyphNode | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  const checkGroup = (points: readonly Point2D[], kind: GlyphNodeKind, biasPx: number): void => {
+    for (let i = 0; i < points.length; i += 1) {
+      const pt = points[i]!;
+      const sx = originX + pt.x * scale;
+      const sy = yBaseline - pt.y * scale;
+      const dist = Math.hypot(pointerX - sx, pointerY - sy);
+      if (dist > maxDistPx) continue;
+      const score = dist + biasPx;
+      if (score < bestScore) {
+        bestScore = score;
+        best = {
+          kind,
+          x: Math.round(pt.x),
+          y: Math.round(pt.y),
+          distPx: dist,
+          index: i,
+        };
+      }
+    }
+  };
+
+  checkGroup(nodes.cornerNodes, 'corner', 0);
+  checkGroup(nodes.smoothNodes, 'smooth', 0);
+  checkGroup(nodes.handlePoints, 'handle', 1.5);
+  return best;
+}

@@ -4,6 +4,7 @@
  */
 import { OPENTYPE_DEFAULT_ON_TAGS, OPENTYPE_EXCLUSIVE_FEATURES } from '../data/opentype-features';
 import { SPECIMEN_SIZE_BOUNDS } from './specimen-presets';
+import type { SpecimenTextCase } from './specimen-schema';
 
 export { OPENTYPE_EXCLUSIVE_FEATURES };
 
@@ -151,6 +152,36 @@ export function formatFontVariationSettings(coords: Readonly<Record<string, numb
   return entries.map(([tag, val]) => `"${tag}" ${Number(val.toFixed(2))}`).join(', ');
 }
 
+export function clampOpticalSize(px: number, min: number, max: number): number {
+  if (!Number.isFinite(px)) return min;
+  return Math.min(max, Math.max(min, Number(px.toFixed(1))));
+}
+
+const TEXT_CASE_CYCLE: readonly SpecimenTextCase[] = ['none', 'uppercase', 'capitalize', 'lowercase'];
+
+export function nextSpecimenTextCase(current: SpecimenTextCase): SpecimenTextCase {
+  const idx = TEXT_CASE_CYCLE.indexOf(current);
+  return TEXT_CASE_CYCLE[(idx + 1) % TEXT_CASE_CYCLE.length]!;
+}
+
+/** Smooth cosine ping-pong sample between `min` and `max` for variable-axis animation. */
+export function samplePingPongAxisValue(
+  min: number,
+  max: number,
+  elapsedMs: number,
+  periodMs = 3200,
+  step = 1,
+): number {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return min;
+  const safePeriod = periodMs > 0 ? periodMs : 3200;
+  const phase = ((elapsedMs % safePeriod) + safePeriod) % safePeriod;
+  const t = 0.5 - 0.5 * Math.cos((phase / safePeriod) * Math.PI * 2);
+  const raw = min + t * (max - min);
+  const quantized = step > 0 ? Math.round(raw / step) * step : raw;
+  const clamped = Math.min(max, Math.max(min, quantized));
+  return Number(clamped.toFixed(2));
+}
+
 export interface SpecimenSizeBounds {
   min: number;
   max: number;
@@ -162,7 +193,7 @@ export function resolveResponsiveSizeBounds(
   ceilingMax?: number,
 ): SpecimenSizeBounds {
   const spec =
-    mode === 'word' || mode === 'phrase' || mode === 'paragraph'
+    mode === 'word' || mode === 'phrase' || mode === 'paragraph' || mode === 'waterfall'
       ? SPECIMEN_SIZE_BOUNDS[mode]
       : SPECIMEN_SIZE_BOUNDS.phrase;
   const ceiling =
@@ -191,5 +222,6 @@ export function resolveEditorWhiteSpace(
     if (lineFit && authorFluid) return { whiteSpace: 'nowrap', overflowWrap: null };
     return { whiteSpace: 'normal', overflowWrap: 'anywhere' };
   }
+  if (mode === 'waterfall') return { whiteSpace: 'pre-wrap', overflowWrap: null };
   return { whiteSpace: 'pre-wrap', overflowWrap: null };
 }

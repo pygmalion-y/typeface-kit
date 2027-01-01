@@ -1,12 +1,22 @@
 import {
+  drawContourDirections,
+  drawGlyphBoundingBox,
   drawGlyphPoints,
+  drawHoveredNodeHighlight,
   drawPathCommands,
   paintOutlineAdvanceMetrics,
   strokeVerticalMetricGuides,
 } from './canvas-draw';
 import { GLYPH_INSPECTOR_TUNING } from './constants';
 import type { GlyphDrawable } from './glyph-source';
-import { computeMetricBandGeometry, computeOutlineVisualScale } from './outline-geometry';
+import {
+  clampCanvasViewport,
+  computeMetricBandGeometry,
+  computeOutlineVisualScale,
+  extractContourStarts,
+  type CanvasViewport,
+  type HoveredGlyphNode,
+} from './outline-geometry';
 import type { MetricLine, OtFont } from './types';
 
 export interface CanvasTheme {
@@ -20,6 +30,8 @@ export interface CanvasTheme {
 
 export interface RenderFlags {
   showOutlines: boolean;
+  showBbox?: boolean;
+  showDirection?: boolean;
   draggingAxis: boolean;
   skipDragGuides: boolean;
   compact: boolean;
@@ -43,6 +55,8 @@ export interface RenderInput {
   glyph: GlyphDrawable | null;
   theme: CanvasTheme;
   flags: RenderFlags;
+  viewport?: Partial<CanvasViewport>;
+  hoveredNode?: HoveredGlyphNode | null;
 }
 
 export const DEFAULT_FONT_METRICS: FontMetrics = {
@@ -76,6 +90,10 @@ export function readFontMetrics(font: OtFont): FontMetrics {
 
 export interface CanvasLayout {
   scale: number;
+  baseScale: number;
+  zoom: number;
+  panX: number;
+  panY: number;
   yBaseline: number;
   yMetricsBand: number;
   yMetricText: number;
@@ -87,6 +105,7 @@ export interface CanvasLayout {
 
 export interface CanvasLayoutOptions {
   compact?: boolean;
+  viewport?: Partial<CanvasViewport>;
 }
 
 export function computeCanvasLayout(
@@ -110,17 +129,21 @@ export function computeCanvasLayout(
   const padX = compact
     ? GLYPH_INSPECTOR_TUNING.horizontalFitPaddingCompact
     : GLYPH_INSPECTOR_TUNING.horizontalFitPaddingDesktop;
-  let scale = verticalScale;
+  let baseScale = verticalScale;
   if (width > 0) {
     const upm = Number.isFinite(m.unitsPerEm) && m.unitsPerEm > 0 ? m.unitsPerEm : 1000;
     const refWidthUnits = Math.max(1, upm * GLYPH_INSPECTOR_TUNING.horizontalReferenceEmRatio);
     const availW = Math.max(1, width - 2 * padX);
-    scale = Math.min(verticalScale, availW / refWidthUnits);
+    baseScale = Math.min(verticalScale, availW / refWidthUnits);
   }
+  const vp = clampCanvasViewport(options?.viewport, width, height);
+  const scale = baseScale * vp.zoom;
   const bandCenterY = (topPad + (height - bottomMargin)) / 2;
   const fontCenterY = (topBound + bottomBound) / 2;
-  const mapY = (y: number) => bandCenterY - (y - fontCenterY) * scale;
-  const yBottomBound = mapY(bottomBound);
+  const baseMapY = (y: number) => bandCenterY - (y - fontCenterY) * baseScale;
+  const mapY = (y: number) =>
+    vp.zoom > 1.001 ? height / 2 + vp.panY + (baseMapY(y) - height / 2) * vp.zoom : baseMapY(y);
+  const yBottomBound = baseMapY(bottomBound);
   const yDescender = mapY(m.descender);
   const yBaseline = mapY(0);
   const yMetricsBand = Math.min(
@@ -130,6 +153,10 @@ export function computeCanvasLayout(
   const yMetricText = yMetricsBand + band.tickHalfHeight + band.labelGap + band.maxFontPx * 0.5;
   return {
     scale,
+    baseScale,
+    zoom: vp.zoom,
+    panX: vp.panX,
+    panY: vp.panY,
     yBaseline,
     yMetricsBand,
     yMetricText,
@@ -146,6 +173,25 @@ export function computeCanvasLayout(
   };
 }
 
+export function computeGlyphOriginX(
+  glyph: GlyphDrawable,
+  width: number,
+  layout: Pick<CanvasLayout, 'baseScale' | 'zoom' | 'panX'>,
+  compact: boolean,
+): number {
+  const padX = compact
+    ? GLYPH_INSPECTOR_TUNING.horizontalFitPaddingCompact
+    : GLYPH_INSPECTOR_TUNING.horizontalFitPaddingDesktop;
+  const minX = Math.min(0, glyph.xMin ?? 0);
+  const maxX = Math.max(glyph.advanceWidth, glyph.xMax ?? glyph.advanceWidth);
+  let baseX = (width - glyph.advanceWidth * layout.baseScale) / 2;
+  if (baseX + minX * layout.baseScale < padX || baseX + maxX * layout.baseScale > width - padX) {
+    baseX = (width - (minX + maxX) * layout.baseScale) / 2;
+  }
+  if (layout.zoom <= 1.001) return baseX;
+  return width / 2 + layout.panX + (baseX - width / 2) * layout.zoom;
+}
+
 export function renderGlyphCanvas(ctx: CanvasRenderingContext2D, input: RenderInput): MetricLine[] {
   const { width, height, theme } = input;
   const safeDpr = input.dpr && Number.isFinite(input.dpr) && input.dpr > 0 ? input.dpr : 1;
@@ -154,6 +200,7 @@ export function renderGlyphCanvas(ctx: CanvasRenderingContext2D, input: RenderIn
   const metrics = input.font ?? DEFAULT_FONT_METRICS;
   const layout = computeCanvasLayout(metrics, width, height, {
     compact: input.flags.compact,
+    viewport: input.viewport,
   });
 
   try {
@@ -207,21 +254,16 @@ function drawGlyph(ctx: CanvasRenderingContext2D, input: RenderInput, layout: Ca
   const { width, height, theme, flags } = input;
   const glyph = input.glyph!;
   const { scale, yBaseline } = layout;
-  const padX = flags.compact
-    ? GLYPH_INSPECTOR_TUNING.horizontalFitPaddingCompact
-    : GLYPH_INSPECTOR_TUNING.horizontalFitPaddingDesktop;
   const minX = Math.min(0, glyph.xMin ?? 0);
   const maxX = Math.max(glyph.advanceWidth, glyph.xMax ?? glyph.advanceWidth);
-  let x = (width - glyph.advanceWidth * scale) / 2;
-  if (x + minX * scale < padX || x + maxX * scale > width - padX) {
-    x = (width - (minX + maxX) * scale) / 2;
-  }
+  const x = computeGlyphOriginX(glyph, width, layout, flags.compact);
+  const isZoomed = layout.zoom > 1.001;
 
   const hasInk = glyph.xMin != null && glyph.xMax != null;
 
   if (!flags.showOutlines) {
     drawPathCommands(ctx, glyph.commands, x, yBaseline, scale, theme.bodyColor, null);
-    if (hasInk) {
+    if (hasInk && !isZoomed) {
       const inkLeft = x + glyph.xMin! * scale;
       const inkRight = x + glyph.xMax! * scale;
       applyHorizontalOverflowFade(ctx, width, height, inkLeft < 0, inkRight > width, flags.compact);
@@ -232,35 +274,49 @@ function drawGlyph(ctx: CanvasRenderingContext2D, input: RenderInput, layout: Ca
   const rsb = Math.round(glyph.advanceWidth - (glyph.xMax ?? glyph.advanceWidth));
   const advanceWidth = Math.round(glyph.advanceWidth);
 
-  const showNumbers = flags.compact || (!flags.draggingAxis && !flags.skipDragGuides);
-  paintOutlineAdvanceMetrics(
-    ctx,
-    {
-      yBand: layout.yMetricsBand,
-      yText: layout.yMetricText,
-      tickHalfHeight: layout.metricTickHalfHeight,
-      fontPx: layout.metricFontPx,
-      labelGap: layout.metricLabelGap,
-      startX: x,
-      xLeft: x + (glyph.xMin ?? 0) * scale,
-      xRight: x + (glyph.xMax ?? glyph.advanceWidth) * scale,
-      endX: x + glyph.advanceWidth * scale,
-      lsb,
-      advanceWidth,
-      rsb,
-      hasInk,
-    },
-    {
-      bodyColor: theme.bodyColor,
-      serifFamily: theme.serifFamily,
-      skipBand: flags.skipDragGuides,
-      showNumbers,
-      cssWidth: width,
-      cssHeight: height,
-      compact: flags.compact,
+  const showNumbers = !isZoomed && (flags.compact || (!flags.draggingAxis && !flags.skipDragGuides));
+  if (!isZoomed) {
+    paintOutlineAdvanceMetrics(
+      ctx,
+      {
+        yBand: layout.yMetricsBand,
+        yText: layout.yMetricText,
+        tickHalfHeight: layout.metricTickHalfHeight,
+        fontPx: layout.metricFontPx,
+        labelGap: layout.metricLabelGap,
+        startX: x,
+        xLeft: x + (glyph.xMin ?? 0) * scale,
+        xRight: x + (glyph.xMax ?? glyph.advanceWidth) * scale,
+        endX: x + glyph.advanceWidth * scale,
+        lsb,
+        advanceWidth,
+        rsb,
+        hasInk,
+      },
+      {
+        bodyColor: theme.bodyColor,
+        serifFamily: theme.serifFamily,
+        skipBand: flags.skipDragGuides,
+        showNumbers,
+        cssWidth: width,
+        cssHeight: height,
+        compact: flags.compact,
+        dpr,
+      },
+    );
+  }
+  if (flags.showBbox && hasInk && glyph.yMin != null && glyph.yMax != null) {
+    drawGlyphBoundingBox(
+      ctx,
+      x,
+      yBaseline,
+      scale,
+      { xMin: glyph.xMin!, xMax: glyph.xMax!, yMin: glyph.yMin, yMax: glyph.yMax },
+      theme.handleColor,
+      theme.serifFamily,
       dpr,
-    },
-  );
+    );
+  }
   const visualScale = computeOutlineVisualScale(scale);
   drawPathCommands(ctx, glyph.commands, x, yBaseline, scale, null, theme.bodyColor, visualScale.outlineStrokeWidth);
   if (!flags.draggingAxis) {
@@ -277,14 +333,35 @@ function drawGlyph(ctx: CanvasRenderingContext2D, input: RenderInput, layout: Ca
       true,
       glyph.nodes,
     );
+    if (flags.showDirection) {
+      drawContourDirections(
+        ctx,
+        extractContourStarts(glyph.commands),
+        x,
+        yBaseline,
+        scale,
+        theme.cornerNodeColor,
+        theme.bgColor,
+      );
+    }
+    if (input.hoveredNode) {
+      drawHoveredNodeHighlight(ctx, input.hoveredNode, x, yBaseline, scale, {
+        corner: theme.cornerNodeColor,
+        smooth: theme.smoothNodeColor,
+        handle: theme.handleColor,
+        bg: theme.bgColor,
+      });
+    }
   }
-  const fadeHeight = Math.min(height, Math.max(0, layout.yMetricsBand + layout.metricTickHalfHeight + 1));
-  applyHorizontalOverflowFade(
-    ctx,
-    width,
-    fadeHeight,
-    x + minX * scale < 0,
-    x + maxX * scale > width,
-    flags.compact,
-  );
+  if (!isZoomed) {
+    const fadeHeight = Math.min(height, Math.max(0, layout.yMetricsBand + layout.metricTickHalfHeight + 1));
+    applyHorizontalOverflowFade(
+      ctx,
+      width,
+      fadeHeight,
+      x + minX * scale < 0,
+      x + maxX * scale > width,
+      flags.compact,
+    );
+  }
 }

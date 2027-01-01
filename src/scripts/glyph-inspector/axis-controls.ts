@@ -76,6 +76,7 @@ export interface AxisControlsBindingOptions {
   onSyncWeightToken: (token: string) => void;
   onAxisChange: () => void;
   onScrubStart?: () => void;
+  shouldSuppressCanvasDrag?: () => boolean;
   signal: AbortSignal;
 }
 
@@ -345,7 +346,8 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
 
     canvasEl.addEventListener(
       'pointerdown',
-      (e: PointerEvent) =>
+      (e: PointerEvent) => {
+        if (opts.shouldSuppressCanvasDrag?.()) return;
         dispatchGesture({
           type: 'down',
           pointerId: e.pointerId,
@@ -353,7 +355,8 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
           x: e.clientX,
           y: e.clientY,
           value: currentAxisValue(),
-        }),
+        });
+      },
       { signal },
     );
     canvasEl.addEventListener(

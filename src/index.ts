@@ -15,6 +15,8 @@ export * from './lib/unicode-tag';
 export * from './lib/glyph-grid-label';
 export * from './lib/glyph-name-index';
 export * from './lib/glyph-svg-path';
+export * from './lib/glyph-copy';
+export * from './lib/glyph-search';
 export * from './lib/opentype-feature-settings';
 export * from './lib/opentype-panel-nav';
 export * from './lib/listbox-keys';

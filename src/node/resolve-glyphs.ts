@@ -13,7 +13,7 @@ import {
 } from '../lib/glyph-inspector-model';
 import { buildFontFeatureSettingsFromPlaygroundInput } from '../lib/opentype-feature-settings';
 import { DEFAULT_GLYPH_INSPECTOR_WEIGHT_OPTIONS } from '../lib/specimen-presets';
-import type { TypefaceFontSource, VariableAxisConfig } from '../types/font-source';
+import type { FontNamedInstance, TypefaceFontSource, VariableAxisConfig } from '../types/font-source';
 import type { PrebakedGlyphOutlinesPayload, ProtectionConfig } from '../types/protection';
 import { buildAutoGlyphCategories, type AutoGlyphCategoriesOptions } from './auto-glyph-categories';
 import { inspectFontCapabilities } from './font-capabilities';
@@ -61,6 +61,7 @@ export interface ResolveGlyphInspectorInput {
   defaultWeight?: string;
   defaultGlyph?: { category: string; char: string };
   variableFont?: Partial<GlyphVariableFont> | null;
+  namedInstances?: readonly FontNamedInstance[];
   canvasCursor?: string;
   protection?: ProtectionConfig;
 }
@@ -73,6 +74,7 @@ export interface ResolvedGlyphInspectorModel {
   selectedWeight: string;
   fontSources: Record<string, string>;
   variableFont: GlyphVariableFont | null;
+  namedInstances: FontNamedInstance[];
   canvasCursor: string;
   glyphIds: GlyphIdTable | null;
   initial: GlyphCellRef;
@@ -396,6 +398,14 @@ export function resolveGlyphInspector(input: ResolveGlyphInspectorInput): Resolv
     }
   }
 
+  const namedInstances: FontNamedInstance[] = input.namedInstances?.length
+    ? [...input.namedInstances]
+    : fontSource.namedInstances?.length
+      ? [...fontSource.namedInstances]
+      : caps?.namedInstances?.length
+        ? [...caps.namedInstances]
+        : [];
+
   return {
     fontFamily: fontSource.fontFamily,
     ...(hideBinaries ? {} : { fontUrl: variableFont?.url ?? normalFace?.servedUrl }),
@@ -404,6 +414,7 @@ export function resolveGlyphInspector(input: ResolveGlyphInspectorInput): Resolv
     selectedWeight,
     fontSources,
     variableFont,
+    namedInstances,
     canvasCursor: input.canvasCursor?.trim() || (variableFont ? 'ew-resize' : 'default'),
     glyphIds,
     initial,

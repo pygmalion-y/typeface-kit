@@ -2,6 +2,8 @@
  * Typed CustomEvent contract emitted by `<type-specimen>` and `<glyph-inspector>`.
  * All events bubble and cross Shadow DOM boundaries (`bubbles: true, composed: true`).
  */
+import type { GlyphCopyFormat } from '../lib/glyph-copy';
+import type { SpecimenTextCase } from '../lib/specimen-schema';
 import type { FontMetricsPayload } from './protection';
 
 export interface SpecimenReadyDetail {
@@ -32,6 +34,9 @@ export interface SpecimenChangeDetail {
   lang: string;
   dir: 'ltr' | 'rtl' | 'auto';
   writingMode: 'horizontal-tb' | 'vertical-rl';
+  textCase: SpecimenTextCase;
+  kerning: boolean;
+  autoOpsz: boolean;
   inverted: boolean;
   swatch: SpecimenSwatchValue | null;
   axes: Record<string, number>;
@@ -55,6 +60,10 @@ export interface SpecimenStatePatch {
   lang?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   writingMode?: 'horizontal-tb' | 'vertical-rl';
+  textCase?: SpecimenTextCase;
+  kerning?: boolean;
+  autoOpsz?: boolean;
+  instance?: string;
   inverted?: boolean;
   swatch?: SpecimenSwatchValue | null;
   axes?: Readonly<Record<string, number>>;
@@ -92,6 +101,13 @@ export interface GlyphOutlineToggleDetail {
   enabled: boolean;
 }
 
+export interface GlyphCopyDetail {
+  format: GlyphCopyFormat;
+  text: string;
+  char: string;
+  unicode: string;
+}
+
 export interface GlyphInspectorSelectOptions {
   category?: string;
   features?: string;
@@ -107,6 +123,11 @@ export interface GlyphInspectorStateSnapshot {
   lang: string;
   unicode: string;
   showOutlines: boolean;
+  showBbox: boolean;
+  showDirection: boolean;
+  zoom: number;
+  pan: { x: number; y: number };
+  activeCategory: string | null;
   axes: Record<string, number>;
   searchQuery: string;
   protectionMode: string;
@@ -131,6 +152,7 @@ export interface TypefaceKitEventMap {
   'tf-glyph-select': CustomEvent<GlyphSelectDetail>;
   'tf-axis-change': CustomEvent<GlyphAxisChangeDetail>;
   'tf-outline-toggle': CustomEvent<GlyphOutlineToggleDetail>;
+  'tf-glyph-copy': CustomEvent<GlyphCopyDetail>;
   'tf-font-load': CustomEvent<GlyphFontLoadDetail>;
   'tf-font-error': CustomEvent<GlyphFontErrorDetail>;
 }

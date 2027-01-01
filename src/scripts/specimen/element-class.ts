@@ -9,17 +9,19 @@ import type {
   SpecimenChromeMode,
   SpecimenDensity,
   SpecimenSyncField,
+  SpecimenTextCase,
   SpecimenToolbarOptions,
   SpecimenUrlSyncMode,
 } from '../../lib/specimen-schema';
 import type { SpecimenLoclLanguage } from '../../node/font-capabilities';
 import type { KitControlClassNames } from '../../types/class-names';
 import type {
+  SpecimenChangeSource,
   SpecimenStatePatch,
   SpecimenStateSnapshot,
   SpecimenSwatchValue,
 } from '../../types/events';
-import type { VariableAxisConfig } from '../../types/font-source';
+import type { FontNamedInstance, VariableAxisConfig } from '../../types/font-source';
 import { isShallowEqualValue } from '../../lib/shallow-equal';
 import type { SpecimenLabels } from '../../types/labels';
 import type { SpecimenControllerHandle } from './controller';
@@ -45,6 +47,9 @@ const PATCHABLE_PROP_KEYS = new Set<keyof SpecimenRenderProps>([
   'lang',
   'dir',
   'writingMode',
+  'textCase',
+  'kerning',
+  'autoOpsz',
   'lineHeight',
   'chrome',
   'density',
@@ -91,6 +96,10 @@ export class TypefaceSpecimenElement extends BaseElement {
     'lang',
     'dir',
     'writing-mode',
+    'text-case',
+    'kerning',
+    'auto-opsz',
+    'waterfall-sizes',
     'font-size',
     'line-height',
     'letter-spacing',
@@ -220,6 +229,58 @@ export class TypefaceSpecimenElement extends BaseElement {
     this.#scheduleRerender();
   }
 
+  get namedInstances(): readonly FontNamedInstance[] | undefined {
+    return this.#props.namedInstances;
+  }
+  set namedInstances(v: readonly FontNamedInstance[] | undefined) {
+    this.#props.namedInstances = v;
+    this.#scheduleRerender();
+  }
+
+  get waterfallSizes(): readonly number[] | undefined {
+    return this.#props.waterfallSizes;
+  }
+  set waterfallSizes(v: readonly number[] | undefined) {
+    this.#props.waterfallSizes = v;
+    this.#scheduleRerender();
+  }
+
+  get textCase(): SpecimenTextCase | undefined {
+    return this.#controller ? this.#controller.getState().textCase : this.#props.textCase;
+  }
+  set textCase(v: SpecimenTextCase | undefined) {
+    this.#props.textCase = v;
+    if (this.#controller && v) {
+      this.#controller.setTextCase(v, 'api');
+      return;
+    }
+    this.#scheduleRerender();
+  }
+
+  get kerning(): boolean | undefined {
+    return this.#controller ? this.#controller.getState().kerning : this.#props.kerning;
+  }
+  set kerning(v: boolean | undefined) {
+    this.#props.kerning = v;
+    if (this.#controller && v !== undefined) {
+      this.#controller.setKerning(v, 'api');
+      return;
+    }
+    this.#scheduleRerender();
+  }
+
+  get autoOpsz(): boolean | undefined {
+    return this.#controller ? this.#controller.getState().autoOpsz : this.#props.autoOpsz;
+  }
+  set autoOpsz(v: boolean | undefined) {
+    this.#props.autoOpsz = v;
+    if (this.#controller && v !== undefined) {
+      this.#controller.setAutoOpsz(v, 'api');
+      return;
+    }
+    this.#scheduleRerender();
+  }
+
   get toolbar(): SpecimenToolbarOptions | undefined {
     return this.#props.toolbar;
   }
@@ -275,6 +336,39 @@ export class TypefaceSpecimenElement extends BaseElement {
     this.#controller?.setSwatch(swatch, 'api');
   }
 
+  /** Selects a `fvar`/`STAT` named instance by name. */
+  setInstance(name: string, source: SpecimenChangeSource = 'api'): boolean {
+    return this.#controller ? this.#controller.setInstance(name, source) : false;
+  }
+
+  /** Sets the CSS `text-transform` casing mode. */
+  setTextCase(textCase: SpecimenTextCase, source: SpecimenChangeSource = 'api'): void {
+    this.#props.textCase = textCase;
+    this.#controller?.setTextCase(textCase, source);
+  }
+
+  /** Enables or disables optical kerning (`font-kerning`). */
+  setKerning(enabled: boolean, source: SpecimenChangeSource = 'api'): void {
+    this.#props.kerning = enabled;
+    this.#controller?.setKerning(enabled, source);
+  }
+
+  /** Toggles automatic optical size (`font-optical-sizing: auto`) tracking. */
+  setAutoOpsz(enabled: boolean, source: SpecimenChangeSource = 'api'): void {
+    this.#props.autoOpsz = enabled;
+    this.#controller?.setAutoOpsz(enabled, source);
+  }
+
+  /** Toggles (or explicitly sets) ping-pong animation on a variable font axis. */
+  toggleAxisAnimation(tag: string, playing?: boolean): void {
+    this.#controller?.toggleAxisAnimation(tag, playing);
+  }
+
+  /** Stops all running variable-axis animations. */
+  stopAllAnimations(): void {
+    this.#controller?.stopAllAnimations();
+  }
+
   /** Resets the editable specimen text to its initial sample copy. */
   reset(): void {
     this.#controller?.reset('api');
@@ -320,6 +414,12 @@ export class TypefaceSpecimenElement extends BaseElement {
           patch.dir = next.dir;
         } else if (key === 'writingMode' && next.writingMode !== undefined) {
           patch.writingMode = next.writingMode;
+        } else if (key === 'textCase' && next.textCase !== undefined) {
+          patch.textCase = next.textCase;
+        } else if (key === 'kerning' && next.kerning !== undefined) {
+          patch.kerning = next.kerning;
+        } else if (key === 'autoOpsz' && next.autoOpsz !== undefined) {
+          patch.autoOpsz = next.autoOpsz;
         } else if (key === 'lineHeight' && next.lineHeight !== undefined) {
           patch.lineHeight = next.lineHeight;
         }
@@ -434,6 +534,20 @@ export class TypefaceSpecimenElement extends BaseElement {
       this.#controller.setText(newValue, 'api');
       return;
     }
+    if (this.#controller && name === 'text-case') {
+      const next: SpecimenTextCase =
+        newValue === 'uppercase' || newValue === 'lowercase' || newValue === 'capitalize' ? newValue : 'none';
+      this.#controller.setTextCase(next, 'api');
+      return;
+    }
+    if (this.#controller && name === 'kerning') {
+      this.#controller.setKerning(newValue !== 'false', 'api');
+      return;
+    }
+    if (this.#controller && name === 'auto-opsz') {
+      this.#controller.setAutoOpsz(newValue !== 'false', 'api');
+      return;
+    }
     this.#scheduleRerender();
   }
 
@@ -463,6 +577,10 @@ export class TypefaceSpecimenElement extends BaseElement {
     const alignAttr = attr('align');
     const dirAttr = attr('dir');
     const wmAttr = attr('writing-mode');
+    const caseAttr = attr('text-case');
+    const kerningAttr = this.getAttribute('kerning');
+    const autoOpszAttr = this.getAttribute('auto-opsz');
+    const wfSizesAttr = attr('waterfall-sizes');
     const modeAttr = attr('mode');
     const chromeAttr = attr('chrome');
     const densityAttr = attr('density');
@@ -474,7 +592,9 @@ export class TypefaceSpecimenElement extends BaseElement {
       text: this.#props.text ?? attr('text'),
       mode:
         this.#props.mode ??
-        (modeAttr === 'word' || modeAttr === 'phrase' || modeAttr === 'paragraph' ? modeAttr : undefined),
+        (modeAttr === 'word' || modeAttr === 'phrase' || modeAttr === 'paragraph' || modeAttr === 'waterfall'
+          ? modeAttr
+          : undefined),
       chrome:
         this.#props.chrome ??
         (chromeAttr === 'visible' || chromeAttr === 'shy' || chromeAttr === 'floating' || chromeAttr === 'none'
@@ -505,6 +625,21 @@ export class TypefaceSpecimenElement extends BaseElement {
       writingMode:
         this.#props.writingMode ??
         (wmAttr === 'horizontal-tb' || wmAttr === 'vertical-rl' ? wmAttr : undefined),
+      textCase:
+        this.#props.textCase ??
+        (caseAttr === 'none' || caseAttr === 'uppercase' || caseAttr === 'lowercase' || caseAttr === 'capitalize'
+          ? caseAttr
+          : undefined),
+      kerning: this.#props.kerning ?? (kerningAttr !== null ? kerningAttr !== 'false' : undefined),
+      autoOpsz: this.#props.autoOpsz ?? (autoOpszAttr !== null ? autoOpszAttr !== 'false' : undefined),
+      waterfallSizes:
+        this.#props.waterfallSizes ??
+        (wfSizesAttr
+          ? wfSizesAttr
+              .split(',')
+              .map((s) => Number(s.trim()))
+              .filter((n) => Number.isFinite(n) && n > 0)
+          : undefined),
       fontSize: this.#props.fontSize ?? attr('font-size'),
       lineHeight: this.#props.lineHeight ?? (lh !== undefined && Number.isFinite(Number(lh)) ? Number(lh) : undefined),
       letterSpacing: this.#props.letterSpacing ?? attr('letter-spacing'),

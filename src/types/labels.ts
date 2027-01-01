@@ -40,6 +40,17 @@ export interface SpecimenLabels {
   copyCss: string;
   cssCopied: string;
   presetsLabel: string;
+  instancesLabel: string;
+  instanceCustom: string;
+  textCaseToggle: string;
+  textCaseNone: string;
+  textCaseUpper: string;
+  textCaseLower: string;
+  textCaseCapitalize: string;
+  kerningToggle: string;
+  opszAuto: string;
+  axisPlay: string;
+  axisPause: string;
   swatchesLabel: string;
   swatchReset: string;
   syncAllLabel: string;
@@ -69,6 +80,21 @@ export interface GlyphInspectorLabels {
   searchPlaceholder: string;
   searchAria: string;
   noMatches: string;
+  instancesLabel: string;
+  instanceCustom: string;
+  zoomIn: string;
+  zoomOut: string;
+  zoomReset: string;
+  overlayBbox: string;
+  overlayDirection: string;
+  copyMenuLabel: string;
+  copyChar: string;
+  copyUnicode: string;
+  copyHtml: string;
+  copyCss: string;
+  copySvgPath: string;
+  copySvg: string;
+  categoryAll: string;
   /** Template supporting `{weight}`. */
   variantJumpAction: string;
   /** Template supporting `{axis}`. */
@@ -127,6 +153,17 @@ export const DEFAULT_SPECIMEN_LABELS: SpecimenLabels = {
   copyCss: 'Copy CSS',
   cssCopied: 'CSS copied',
   presetsLabel: 'Sample text',
+  instancesLabel: 'Style instance',
+  instanceCustom: 'Custom',
+  textCaseToggle: 'Cycle text case',
+  textCaseNone: 'Normal case',
+  textCaseUpper: 'Uppercase',
+  textCaseLower: 'Lowercase',
+  textCaseCapitalize: 'Title case',
+  kerningToggle: 'Toggle optical kerning',
+  opszAuto: 'Auto',
+  axisPlay: 'Animate axis',
+  axisPause: 'Pause axis animation',
   swatchesLabel: 'Color palette',
   swatchReset: 'Default colors',
   syncAllLabel: 'Sync all blocks',
@@ -172,6 +209,17 @@ export const ZH_CN_SPECIMEN_LABELS: SpecimenLabels = {
   copyCss: '复制 CSS',
   cssCopied: '已复制 CSS',
   presetsLabel: '示例文本',
+  instancesLabel: '命名实例',
+  instanceCustom: '自定义',
+  textCaseToggle: '切换大小写',
+  textCaseNone: '原始大小写',
+  textCaseUpper: '全部大写',
+  textCaseLower: '全部小写',
+  textCaseCapitalize: '首字母大写',
+  kerningToggle: '切换字偶距',
+  opszAuto: '自动',
+  axisPlay: '播放轴动画',
+  axisPause: '暂停轴动画',
   swatchesLabel: '配色预设',
   swatchReset: '默认配色',
   syncAllLabel: '同步所有样张',
@@ -199,6 +247,21 @@ export const DEFAULT_GLYPH_INSPECTOR_LABELS: GlyphInspectorLabels = {
   searchPlaceholder: 'Filter glyph or U+…',
   searchAria: 'Filter glyphs',
   noMatches: 'No matching glyphs',
+  instancesLabel: 'Style instance',
+  instanceCustom: 'Custom',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  zoomReset: 'Reset zoom',
+  overlayBbox: 'BBox',
+  overlayDirection: 'Direction',
+  copyMenuLabel: 'Copy format',
+  copyChar: 'Character',
+  copyUnicode: 'Unicode',
+  copyHtml: 'HTML entity',
+  copyCss: 'CSS escape',
+  copySvgPath: 'SVG path',
+  copySvg: 'SVG markup',
+  categoryAll: 'All',
   variantJumpAction: 'Toggle alternate form at weight {weight}',
   axisAriaTemplate: 'Variable axis {axis}',
   canvasAriaTemplate: 'Glyph outline and metrics preview: {glyph}',
@@ -229,6 +292,21 @@ export const ZH_CN_GLYPH_INSPECTOR_LABELS: GlyphInspectorLabels = {
   searchPlaceholder: '筛选字形或 U+…',
   searchAria: '筛选字形',
   noMatches: '没有匹配的字形',
+  instancesLabel: '命名实例',
+  instanceCustom: '自定义',
+  zoomIn: '放大',
+  zoomOut: '缩小',
+  zoomReset: '重置缩放',
+  overlayBbox: '边界框',
+  overlayDirection: '路径方向',
+  copyMenuLabel: '复制格式',
+  copyChar: '字符',
+  copyUnicode: 'Unicode 码位',
+  copyHtml: 'HTML 实体',
+  copyCss: 'CSS 转义',
+  copySvgPath: 'SVG 路径',
+  copySvg: 'SVG 代码',
+  categoryAll: '全部',
   variantJumpAction: '在字重 {weight} 切换替换形态',
   axisAriaTemplate: '可变轴：{axis}',
   canvasAriaTemplate: '字形轮廓与度量预览：{glyph}',

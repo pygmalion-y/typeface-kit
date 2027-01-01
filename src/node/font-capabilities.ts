@@ -7,20 +7,17 @@ import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { OPENTYPE_FEATURES } from '../data/opentype-features';
 import type { SpecimenFeatureGroup, SpecimenFeatureOption } from '../lib/specimen-presets';
-import type { VariableAxisConfig } from '../types/font-source';
+import type { FontNamedInstance, VariableAxisConfig } from '../types/font-source';
 import { loadFontkitFont } from './fontkit-font';
 import { readFontFeatureUiNames } from './opentype-feature-names';
+
+export type { FontNamedInstance };
 
 export interface SpecimenLoclLanguage {
   lang: string;
   code: string;
   labelEn: string;
   labelZh: string;
-}
-
-export interface FontNamedInstance {
-  name: string;
-  coordinates: Record<string, number>;
 }
 
 export interface InspectedFontCapabilities {

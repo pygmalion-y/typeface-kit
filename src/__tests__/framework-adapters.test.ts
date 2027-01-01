@@ -320,6 +320,7 @@ describe('React & Vue adapter factories', () => {
       'glyph-select',
       'axis-change',
       'outline-toggle',
+      'glyph-copy',
       'font-load',
       'font-error',
     ]);
@@ -380,6 +381,12 @@ describe('React & Vue adapter factories', () => {
       setAxis: vi.fn(),
       toggleFeature: vi.fn(),
       setSwatch: vi.fn(),
+      setInstance: vi.fn(() => true),
+      setTextCase: vi.fn(),
+      setKerning: vi.fn(),
+      setAutoOpsz: vi.fn(),
+      toggleAxisAnimation: vi.fn(),
+      stopAllAnimations: vi.fn(),
       reset: vi.fn(),
       getCss: vi.fn(() => 'font-weight: 500;'),
     });
@@ -414,7 +421,19 @@ describe('React & Vue adapter factories', () => {
     };
 
     expect(TypefaceSpecimen.props).toEqual(
-      expect.arrayContaining(['chrome', 'density', 'syncGroup', 'syncFields', 'syncUrl', 'syncUrlPrefix']),
+      expect.arrayContaining([
+        'chrome',
+        'density',
+        'syncGroup',
+        'syncFields',
+        'syncUrl',
+        'syncUrlPrefix',
+        'namedInstances',
+        'waterfallSizes',
+        'textCase',
+        'kerning',
+        'autoOpsz',
+      ]),
     );
 
     const slotVnode = { slot: 'toolbar-end' };
@@ -444,8 +463,20 @@ describe('React & Vue adapter factories', () => {
     (exposed!.setText as (t: string) => void)('Updated');
     (exposed!.setAxis as (tag: string, v: number) => void)('wght', 700);
     expect((exposed!.getCss as () => string)()).toBe('font-weight: 500;');
+    expect((exposed!.setInstance as (n: string) => boolean)('Bold')).toBe(true);
+    (exposed!.setTextCase as (c: string) => void)('uppercase');
+    (exposed!.setKerning as (k: boolean) => void)(false);
+    (exposed!.setAutoOpsz as (a: boolean) => void)(true);
+    (exposed!.toggleAxisAnimation as (t: string, p?: boolean) => void)('wght', true);
+    (exposed!.stopAllAnimations as () => void)();
     expect(spNode.setText).toHaveBeenCalledWith('Updated');
     expect(spNode.setAxis).toHaveBeenCalledWith('wght', 700);
+    expect(spNode.setInstance).toHaveBeenCalledWith('Bold');
+    expect(spNode.setTextCase).toHaveBeenCalledWith('uppercase');
+    expect(spNode.setKerning).toHaveBeenCalledWith(false);
+    expect(spNode.setAutoOpsz).toHaveBeenCalledWith(true);
+    expect(spNode.toggleAxisAnimation).toHaveBeenCalledWith('wght', true);
+    expect(spNode.stopAllAnimations).toHaveBeenCalled();
   });
 
   it('TypefaceSpecimenElement reconciles relocated Light DOM slot nodes safely', async () => {
@@ -514,6 +545,13 @@ describe('React & Vue adapter factories', () => {
       setAxes: vi.fn(),
       toggleOutlines: vi.fn(),
       setSearch: vi.fn(),
+      setZoom: vi.fn(),
+      resetView: vi.fn(),
+      setOverlays: vi.fn(),
+      setInstance: vi.fn(() => true),
+      setCategory: vi.fn(),
+      copyGlyph: vi.fn(async () => 'U+0041'),
+      getGlyphSvg: vi.fn(() => '<svg></svg>'),
     });
     let exposed: Record<string, unknown> | null = null;
     let mountedCb: (() => void) | null = null;
@@ -540,9 +578,11 @@ describe('React & Vue adapter factories', () => {
       };
     };
 
-    expect(GlyphsInspector.props).toEqual(expect.arrayContaining(['layout', 'density']));
+    expect(GlyphsInspector.props).toEqual(
+      expect.arrayContaining(['layout', 'density', 'namedInstances', 'categoryTabs', 'showBbox', 'showDirection']),
+    );
     const render = GlyphsInspector.setup(
-      { fontFamily: 'Demo', layout: 'split-reverse', density: 'compact' },
+      { fontFamily: 'Demo', layout: 'split-reverse', density: 'compact', categoryTabs: true, showBbox: true },
       {
         emit: vi.fn(),
         expose: (api) => {
@@ -553,7 +593,12 @@ describe('React & Vue adapter factories', () => {
     render().props.ref.value = giNode;
     mountedCb!();
 
-    expect(giNode._propsApplied.at(-1)).toMatchObject({ layout: 'split-reverse', density: 'compact' });
+    expect(giNode._propsApplied.at(-1)).toMatchObject({
+      layout: 'split-reverse',
+      density: 'compact',
+      categoryTabs: true,
+      showBbox: true,
+    });
     expect((exposed!.getState as () => unknown)()).toEqual({ glyph: 'A', showOutlines: false });
     expect((exposed!.selectGlyph as (c: string) => boolean)('g')).toBe(true);
     (exposed!.setWeight as (w: string) => void)('700');
@@ -561,12 +606,24 @@ describe('React & Vue adapter factories', () => {
     (exposed!.setAxes as (c: Record<string, number>) => void)({ wght: 600, wdth: 90 });
     (exposed!.toggleOutlines as (on?: boolean) => void)(true);
     (exposed!.setSearch as (q: string) => void)('0041');
+    (exposed!.setZoom as (z: number) => void)(2);
+    (exposed!.resetView as () => void)();
+    (exposed!.setOverlays as (p: { bbox?: boolean; direction?: boolean }) => void)({ bbox: true, direction: true });
+    expect((exposed!.setInstance as (n: string) => boolean)('Bold')).toBe(true);
+    (exposed!.setCategory as (c: string | null) => void)('Uppercase');
+    expect((exposed!.getGlyphSvg as () => string | null)()).toBe('<svg></svg>');
     expect(giNode.selectGlyph).toHaveBeenCalledWith('g', undefined);
     expect(giNode.setWeight).toHaveBeenCalledWith('700');
     expect(giNode.setAxis).toHaveBeenCalledWith('wght', 700);
     expect(giNode.setAxes).toHaveBeenCalledWith({ wght: 600, wdth: 90 });
     expect(giNode.toggleOutlines).toHaveBeenCalledWith(true);
     expect(giNode.setSearch).toHaveBeenCalledWith('0041');
+    expect(giNode.setZoom).toHaveBeenCalledWith(2);
+    expect(giNode.resetView).toHaveBeenCalled();
+    expect(giNode.setOverlays).toHaveBeenCalledWith({ bbox: true, direction: true });
+    expect(giNode.setInstance).toHaveBeenCalledWith('Bold');
+    expect(giNode.setCategory).toHaveBeenCalledWith('Uppercase');
+    expect(giNode.getGlyphSvg).toHaveBeenCalled();
   });
 
   it('GlyphInspectorElement reconciles relocated Light DOM slots and patches layout/density non-destructively', async () => {

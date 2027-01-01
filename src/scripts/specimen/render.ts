@@ -10,6 +10,7 @@ import { resolveSpecimenToolbarOrder } from '../../lib/specimen-config';
 import {
   DEFAULT_SPECIMEN_FEATURE_GROUPS,
   DEFAULT_SPECIMEN_WEIGHT_OPTIONS,
+  DEFAULT_WATERFALL_SIZES,
   SPECIMEN_LINE_HEIGHT_BOUNDS,
   SPECIMEN_SIZE_BOUNDS,
   type SpecimenFeatureGroup,
@@ -19,6 +20,7 @@ import type {
   SpecimenChromeMode,
   SpecimenDensity,
   SpecimenSyncField,
+  SpecimenTextCase,
   SpecimenToolbarOptions,
   SpecimenUrlSyncMode,
 } from '../../lib/specimen-schema';
@@ -27,7 +29,7 @@ import { fontFeatureSettingsCssFromTags } from '../../lib/opentype-feature-setti
 import { resolveWeightSet } from '../../lib/weight-set';
 import type { SpecimenLoclLanguage } from '../../node/font-capabilities';
 import type { KitControlClassNames } from '../../types/class-names';
-import type { VariableAxisConfig } from '../../types/font-source';
+import type { FontNamedInstance, VariableAxisConfig } from '../../types/font-source';
 import {
   formatTemplate,
   mergeSpecimenLabels,
@@ -38,7 +40,7 @@ import {
 export interface SpecimenRenderProps {
   fontFamily?: string;
   text?: string;
-  mode?: 'word' | 'phrase' | 'paragraph';
+  mode?: 'word' | 'phrase' | 'paragraph' | 'waterfall';
   chrome?: SpecimenChromeMode;
   density?: SpecimenDensity;
   syncGroup?: string;
@@ -56,6 +58,10 @@ export interface SpecimenRenderProps {
   lang?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   writingMode?: 'horizontal-tb' | 'vertical-rl';
+  textCase?: SpecimenTextCase;
+  kerning?: boolean;
+  autoOpsz?: boolean;
+  waterfallSizes?: readonly number[];
   fit?: boolean;
   fitMin?: number;
   fitMax?: number;
@@ -66,6 +72,7 @@ export interface SpecimenRenderProps {
   featureGroups?: readonly SpecimenFeatureGroup[];
   loclLanguages?: readonly SpecimenLoclLanguage[];
   axes?: readonly VariableAxisConfig[];
+  namedInstances?: readonly FontNamedInstance[];
   axisValues?: Readonly<Record<string, number>>;
   toolbar?: SpecimenToolbarOptions;
   labels?: Partial<SpecimenLabels>;
@@ -315,16 +322,24 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   const bounds = SPECIMEN_SIZE_BOUNDS[mode];
   const text = props.text ?? 'Sphinx of black quartz, judge my vow.';
   const isWord = mode === 'word';
+  const isWaterfall = mode === 'waterfall';
+  const waterfallSizes =
+    props.waterfallSizes && props.waterfallSizes.length >= 2
+      ? props.waterfallSizes.filter((n) => Number.isFinite(n) && n > 0)
+      : [...DEFAULT_WATERFALL_SIZES];
+  const resolvedWaterfallSizes = waterfallSizes.length >= 2 ? waterfallSizes : [...DEFAULT_WATERFALL_SIZES];
+  const textCase: SpecimenTextCase = props.textCase ?? 'none';
+  const kerning = props.kerning !== false;
   const fontSize = props.fontSize ?? (isWord ? 'clamp(2rem, calc(100vw * 60 / 1680), 24rem)' : 'clamp(1.2rem, 2.8vw, 3.5vw)');
   const mobileFontSize = props.mobileFontSize ?? (isWord ? 'clamp(1.65rem, calc(100vw * 44 / 430), 3.4rem)' : mode === 'paragraph' ? '5.5vw' : '8vw');
   const lineHeight = Number.isFinite(props.lineHeight) ? Number(props.lineHeight) : isWord ? 1.05 : mode === 'paragraph' ? 1.45 : 1.2;
   const letterSpacing = props.letterSpacing ?? (isWord ? '-0.02em' : '0em');
   const lsEm = parseLetterSpacingEm(letterSpacing);
   const align = props.align ?? 'left';
-  const columns = isWord ? 1 : Math.max(1, Math.min(3, Math.round(props.columns ?? 1)));
+  const columns = isWord || isWaterfall ? 1 : Math.max(1, Math.min(3, Math.round(props.columns ?? 1)));
   const dir = props.dir ?? 'ltr';
   const writingMode = props.writingMode ?? 'horizontal-tb';
-  const fit = props.fit ?? isWord;
+  const fit = !isWaterfall && (props.fit ?? isWord);
   const fitMin = props.fitMin ?? bounds.min;
   const fitMax = props.fitMax ?? bounds.max;
   const fitScale = props.fitScale ?? 1;
@@ -333,14 +348,15 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   const classNames = props.classNames;
 
   const showWeight = toolbar.weight !== false;
-  const showSize = toolbar.size !== false;
+  const showSize = !isWaterfall && toolbar.size !== false;
   const showLineHeight = toolbar.lineHeight !== false;
   const showLetterSpacing = toolbar.letterSpacing !== false;
   const showAlign = toolbar.align !== false;
-  const showColumns = !isWord && toolbar.columns !== false;
+  const showColumns = !isWord && !isWaterfall && toolbar.columns !== false;
   const showOpenType = toolbar.openType !== false;
   const swatches = toolbar.swatches ?? [];
   const presets = toolbar.presets ?? [];
+  const namedInstances = props.namedInstances ?? [];
   const showSyncToggle = Boolean(toolbar.syncToggle && props.syncGroup);
   const showMobileDrawer = Boolean(toolbar.mobileDrawer);
 
@@ -360,6 +376,13 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   const hasCustomFeatures = enabledTags.length > 0 || disabledTags.length > 0;
   const axes = props.axes ?? [];
   const showAxes = Boolean(toolbar.axes && axes.length > 0);
+  const showInstances =
+    namedInstances.length > 0 && toolbar.instances !== false && (toolbar.instances === true || showAxes);
+  const hasOpszAxis = axes.some((a) => a.tag === 'opsz');
+  const autoOpsz =
+    typeof props.autoOpsz === 'boolean'
+      ? props.autoOpsz
+      : hasOpszAxis && props.axisValues?.opsz === undefined;
   const axisValues: Record<string, number> = {};
   for (const axis of axes) {
     axisValues[axis.tag] = props.axisValues?.[axis.tag] ?? axis.default;
@@ -390,6 +413,8 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   host.dataset.weightPrefix = labels.weightPrefix;
   host.dataset.labelCssCopied = labels.cssCopied;
   host.dataset.labelEditValue = labels.editValueAria;
+  host.dataset.labelAxisPlay = labels.axisPlay;
+  host.dataset.labelAxisPause = labels.axisPause;
   host.dataset.locale = locale;
 
   const frag = doc.createDocumentFragment();
@@ -502,6 +527,28 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   const chromeWrap = createEl(doc, 'div', ['tf-toolbar-chrome', 'toolbar-basic-chrome', classNames?.specimenChrome]);
   chromeWrap.dataset.part = 'toolbar-chrome';
 
+  if (showInstances) {
+    const instGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--instances']);
+    if (resolvedOrder.custom) instGroup.style.order = String(resolvedOrder.chrome.instances);
+    const select = createEl(doc, 'select', ['tf-instance-select', classNames?.specimenInstances]);
+    select.dataset.part = 'instances';
+    select.dataset.role = 'instance-select';
+    select.setAttribute('aria-label', labels.instancesLabel);
+    const placeholderOpt = createEl(doc, 'option');
+    placeholderOpt.value = '';
+    placeholderOpt.textContent = labels.instancesLabel;
+    select.appendChild(placeholderOpt);
+    for (const inst of namedInstances) {
+      const opt = createEl(doc, 'option');
+      opt.value = inst.name;
+      opt.textContent = inst.name;
+      opt.dataset.instanceCoords = JSON.stringify(inst.coordinates);
+      select.appendChild(opt);
+    }
+    instGroup.appendChild(select);
+    chromeWrap.appendChild(instGroup);
+  }
+
   if (presets.length > 0) {
     const presetGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--presets']);
     if (resolvedOrder.custom) presetGroup.style.order = String(resolvedOrder.chrome.presets);
@@ -564,7 +611,14 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   };
 
   const hasExtras = Boolean(
-    toolbar.direction || toolbar.writingMode || toolbar.invert || toolbar.reset || toolbar.copyCss || showSyncToggle,
+    toolbar.direction ||
+      toolbar.writingMode ||
+      toolbar.textCase ||
+      toolbar.kerning ||
+      toolbar.invert ||
+      toolbar.reset ||
+      toolbar.copyCss ||
+      showSyncToggle,
   );
   if (showAlign || showColumns || hasExtras) {
     const layout = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--buttons', 'tf-toolbar-group--layout', 'toolbar-group', 'toolbar-group--buttons', 'toolbar-group--layout']);
@@ -607,6 +661,11 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
       if (showSyncToggle) extras.appendChild(makeIconBtn('tf-btn-icon', 'sync-toggle', labels.syncAllLabel, 'link', true));
       if (toolbar.direction) extras.appendChild(makeIconBtn('tf-btn-icon', 'dir-toggle', labels.directionToggle, undefined, dir === 'rtl', dir === 'rtl' ? labels.directionRtl : labels.directionLtr));
       if (toolbar.writingMode) extras.appendChild(makeIconBtn('tf-btn-icon', 'writing-mode-toggle', labels.writingModeToggle, undefined, writingMode === 'vertical-rl', '↕'));
+      if (toolbar.textCase) {
+        const badge = textCase === 'uppercase' ? 'AA' : textCase === 'lowercase' ? 'aa' : textCase === 'capitalize' ? 'Ab' : 'Aa';
+        extras.appendChild(makeIconBtn('tf-btn-icon', 'case-toggle', labels.textCaseToggle, undefined, textCase !== 'none', badge));
+      }
+      if (toolbar.kerning) extras.appendChild(makeIconBtn('tf-btn-icon', 'kerning-toggle', labels.kerningToggle, undefined, kerning, 'AV'));
       if (toolbar.invert) extras.appendChild(makeIconBtn('tf-btn-icon', 'invert-toggle', labels.invertToggle, 'contrast', false));
       if (toolbar.reset) extras.appendChild(makeIconBtn('tf-btn-icon', 'reset-text', labels.resetText, 'reset'));
       if (toolbar.copyCss) extras.appendChild(makeIconBtn('tf-btn-icon', 'copy-css', labels.copyCss, 'copy'));
@@ -692,11 +751,36 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
       const head = createEl(doc, 'span', ['tf-axis-control__head']);
       const nameSpan = createEl(doc, 'span');
       nameSpan.textContent = `${axis.label} (${axis.tag})`;
+      const meta = createEl(doc, 'span', ['tf-axis-control__meta']);
+      if (axis.tag === 'opsz') {
+        const autoBtn = createEl(doc, 'button', ['tf-axis-auto-btn']);
+        autoBtn.type = 'button';
+        autoBtn.dataset.role = 'opsz-auto';
+        autoBtn.setAttribute('aria-pressed', autoOpsz ? 'true' : 'false');
+        autoBtn.textContent = labels.opszAuto;
+        meta.appendChild(autoBtn);
+      }
+      if (toolbar.animateAxes) {
+        const playBtn = createEl(doc, 'button', ['tf-axis-play-btn']);
+        playBtn.type = 'button';
+        playBtn.dataset.role = 'axis-play';
+        playBtn.dataset.axisTag = axis.tag;
+        playBtn.setAttribute('aria-pressed', 'false');
+        playBtn.setAttribute('aria-label', labels.axisPlay);
+        playBtn.title = labels.axisPlay;
+        const playSvg = createSvgIcon(doc, 'play', 11);
+        playSvg.dataset.icon = 'play';
+        const pauseSvg = createSvgIcon(doc, 'pause', 11);
+        pauseSvg.dataset.icon = 'pause';
+        playBtn.append(playSvg, pauseSvg);
+        meta.appendChild(playBtn);
+      }
       const output = createEl(doc, 'output');
       output.setAttribute('for', axisId);
       output.dataset.axisOutput = axis.tag;
       output.textContent = String(val);
-      head.append(nameSpan, output);
+      meta.appendChild(output);
+      head.append(nameSpan, meta);
       const input = createEl(doc, 'input');
       input.id = axisId;
       input.type = 'range';
@@ -737,6 +821,7 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   editor.dataset.cols = String(columns);
   editor.dataset.align = align;
   editor.dataset.writingMode = writingMode;
+  editor.dataset.autoOpsz = autoOpsz ? 'true' : 'false';
   editor.dataset.fit = fit ? 'true' : 'false';
   editor.dataset.fitMin = String(fitMin);
   editor.dataset.fitMax = String(fitMax);
@@ -748,24 +833,68 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   if (disabledTags.length > 0) editor.dataset.otOffTags = disabledTags.join(',');
   editor.dataset.lsEm = lsEm === null ? 'false' : 'true';
   if (props.lang) editor.lang = props.lang;
-  editor.style.setProperty('--tf-editor-font-size', fontSize);
-  editor.style.setProperty('--tf-editor-font-size-mobile', mobileFontSize);
-  editor.style.setProperty('--tf-editor-fit-scale', '1');
-  editor.style.setProperty('--tf-editor-line-height', String(lineHeight));
-  editor.style.setProperty('--tf-editor-letter-spacing', letterSpacing);
-  editor.style.setProperty('--tf-editor-text-align', align);
-  editor.style.setProperty('--tf-editor-font-weight', parsedWeight.weight);
-  editor.style.setProperty('--tf-editor-font-style', fontStyle);
-  editor.style.setProperty('--tf-editor-font-feature-settings', featureCss);
-  const effectiveAxes = showAxes
-    ? axisValues
-    : Object.fromEntries(Object.entries(axisValues).filter(([tag]) => tag !== 'wght'));
-  if (Object.keys(effectiveAxes).length > 0) {
-    editor.style.setProperty('--tf-editor-font-variation-settings', formatFontVariationSettings(effectiveAxes));
-  }
-  if (writingMode !== 'horizontal-tb') editor.style.setProperty('--tf-editor-writing-mode', writingMode);
   editor.textContent = text;
-  frag.appendChild(editor);
+
+  const styleTarget = isWaterfall ? createEl(doc, 'div', ['tf-waterfall', classNames?.specimenWaterfall]) : editor;
+  styleTarget.style.setProperty('--tf-editor-font-size', fontSize);
+  styleTarget.style.setProperty('--tf-editor-font-size-mobile', mobileFontSize);
+  styleTarget.style.setProperty('--tf-editor-fit-scale', '1');
+  styleTarget.style.setProperty('--tf-editor-line-height', String(lineHeight));
+  styleTarget.style.setProperty('--tf-editor-letter-spacing', letterSpacing);
+  styleTarget.style.setProperty('--tf-editor-text-align', align);
+  styleTarget.style.setProperty('--tf-editor-font-weight', parsedWeight.weight);
+  styleTarget.style.setProperty('--tf-editor-font-style', fontStyle);
+  styleTarget.style.setProperty('--tf-editor-font-feature-settings', featureCss);
+  const effectiveAxes = Object.fromEntries(
+    Object.entries(axisValues).filter(([tag]) => {
+      if (tag === 'wght' && !showAxes) return false;
+      if (tag === 'opsz' && autoOpsz) return false;
+      return true;
+    }),
+  );
+  if (Object.keys(effectiveAxes).length > 0) {
+    styleTarget.style.setProperty('--tf-editor-font-variation-settings', formatFontVariationSettings(effectiveAxes));
+  }
+  if (hasOpszAxis) {
+    styleTarget.style.setProperty('--tf-editor-font-optical-sizing', autoOpsz ? 'auto' : 'none');
+  }
+  if (textCase !== 'none') styleTarget.style.setProperty('--tf-editor-text-transform', textCase);
+  if (!kerning) styleTarget.style.setProperty('--tf-editor-font-kerning', 'none');
+  if (writingMode !== 'horizontal-tb') styleTarget.style.setProperty('--tf-editor-writing-mode', writingMode);
+
+  if (isWaterfall) {
+    styleTarget.dataset.part = 'waterfall';
+    styleTarget.dataset.role = 'waterfall';
+    styleTarget.setAttribute('dir', dir);
+    if (props.lang) styleTarget.lang = props.lang;
+    resolvedWaterfallSizes.forEach((sizePx, rowIdx) => {
+      const row = createEl(doc, 'div', [
+        'tf-waterfall-row',
+        rowIdx === 0 && 'tf-waterfall-row--primary',
+        classNames?.specimenWaterfallRow,
+      ]);
+      row.dataset.part = 'waterfall-row';
+      row.style.setProperty('--tf-waterfall-size', `${sizePx}px`);
+      const lbl = createEl(doc, 'span', ['tf-waterfall-label']);
+      lbl.dataset.part = 'waterfall-label';
+      lbl.setAttribute('aria-hidden', 'true');
+      lbl.textContent = `${sizePx}px`;
+      if (rowIdx === 0) {
+        row.append(lbl, editor);
+      } else {
+        const sample = createEl(doc, 'div', ['tf-waterfall-sample']);
+        sample.dataset.part = 'waterfall-sample';
+        sample.dataset.waterfallSample = '';
+        sample.setAttribute('aria-hidden', 'true');
+        sample.textContent = text;
+        row.append(lbl, sample);
+      }
+      styleTarget.appendChild(row);
+    });
+    frag.appendChild(styleTarget);
+  } else {
+    frag.appendChild(editor);
+  }
 
   const slotAfter = createEl(doc, 'div', ['tf-after-editor-slot']);
   slotAfter.dataset.part = 'slot-after-editor';

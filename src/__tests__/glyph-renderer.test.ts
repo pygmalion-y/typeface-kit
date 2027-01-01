@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GLYPH_INSPECTOR_TUNING } from '../scripts/glyph-inspector/constants';
 import {
+  classifyGlyphNodes,
+  extractContourStarts,
+  findNearestGlyphNode,
+  zoomViewportAroundPoint,
+} from '../scripts/glyph-inspector/outline-geometry';
+import {
   computeCanvasLayout,
+  computeGlyphOriginX,
   DEFAULT_FONT_METRICS,
   renderGlyphCanvas,
   type CanvasTheme,
@@ -171,5 +178,62 @@ describe('glyph-inspector renderer layout & overflow fade', () => {
     const lastStrokeIdx = ops.lastIndexOf('stroke:source-over');
     expect(lastFadeIdx).toBeGreaterThan(-1);
     expect(lastStrokeIdx).toBeGreaterThan(lastFadeIdx);
+  });
+
+  it('zooms around pivot point and resets cleanly back to 100%', () => {
+    const zoomed = zoomViewportAroundPoint({ zoom: 1, panX: 0, panY: 0 }, 2, 100, 150, 400, 500);
+    expect(zoomed.zoom).toBe(2);
+    // Point at (100, 150) relative to center (200, 250) stays pinned on screen.
+    expect(200 + zoomed.panX + (100 - 200) * 2).toBeCloseTo(100, 5);
+    expect(250 + zoomed.panY + (150 - 250) * 2).toBeCloseTo(150, 5);
+
+    const reset = zoomViewportAroundPoint(zoomed, 1, 200, 250, 400, 500);
+    expect(reset).toEqual({ zoom: 1, panX: 0, panY: 0 });
+  });
+
+  it('computes zoomed glyph origin, skips overflow fade while zoomed, and draws overlays', () => {
+    const metrics: FontMetrics = { ...DEFAULT_FONT_METRICS, boundsTop: 900, boundsBottom: -300 };
+    const glyph = makeRectGlyph(600);
+    const layout = computeCanvasLayout(metrics, 400, 500, { viewport: { zoom: 2, panX: 40, panY: -20 } });
+    expect(layout.zoom).toBe(2);
+    expect(layout.scale).toBeCloseTo(layout.baseScale * 2, 6);
+    const originX = computeGlyphOriginX(glyph, 400, layout, false);
+    expect(Number.isFinite(originX)).toBe(true);
+
+    const { ctx, gradientCalls, fillRects } = makeMockCtx();
+    const nodes = classifyGlyphNodes(glyph.commands);
+    const hovered = findNearestGlyphNode(nodes, originX, layout.yBaseline, layout.scale, originX + 20 * layout.scale, layout.yBaseline);
+    expect(hovered).toMatchObject({ kind: 'corner', x: 20, y: 0 });
+
+    renderGlyphCanvas(ctx, {
+      width: 400,
+      height: 500,
+      font: metrics,
+      glyph: { ...glyph, nodes },
+      theme: TEST_THEME,
+      flags: { showOutlines: true, showBbox: true, showDirection: true, draggingAxis: false, skipDragGuides: false, compact: false },
+      viewport: { zoom: 2, panX: 40, panY: -20 },
+      hoveredNode: hovered,
+    });
+    expect(gradientCalls).toHaveLength(0);
+    expect(fillRects).toHaveLength(0);
+  });
+
+  it('extracts contour start tangent and winding sign and rejects distant node hits', () => {
+    const ccw = extractContourStarts(makeRectGlyph(600, 20, 580).commands);
+    expect(ccw).toHaveLength(1);
+    expect(ccw[0]).toMatchObject({ contourIndex: 0, x: 20, y: 0, tx: 1, ty: 0, winding: 'ccw' });
+
+    const cw = extractContourStarts([
+      { type: 'M', x: 20, y: 0 },
+      { type: 'L', x: 20, y: 750 },
+      { type: 'L', x: 580, y: 750 },
+      { type: 'L', x: 580, y: 0 },
+      { type: 'Z' },
+    ]);
+    expect(cw[0]?.winding).toBe('cw');
+
+    const nodes = classifyGlyphNodes(makeRectGlyph(600, 20, 580).commands);
+    expect(findNearestGlyphNode(nodes, 100, 300, 0.5, 500, 500, 12)).toBeNull();
   });
 });

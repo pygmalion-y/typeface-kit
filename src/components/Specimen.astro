@@ -91,11 +91,15 @@ const italicDisk = fontSource?.faces.find((f) => f.style === 'italic' && f.diskP
 const diskList = [normalDisk, italicDisk].filter((p): p is string => Boolean(p));
 const caps = diskList.length > 0 ? inspectFontCapabilities(diskList) : null;
 const availableAxes = fontSource?.axes?.length ? fontSource.axes : caps?.variationAxes;
+const availableInstances = fontSource?.namedInstances?.length
+  ? fontSource.namedInstances
+  : (caps?.namedInstances ?? []);
 const loclLanguages = loclLanguagesProp ?? caps?.loclLanguages ?? [];
 
-const { blocks, weightSets: rawWeightSets, featureGroups, axes } = resolveSpecimen(section, {
+const { blocks, weightSets: rawWeightSets, featureGroups, axes, namedInstances } = resolveSpecimen(section, {
   defaultFeatureGroups: caps?.featureGroups ?? undefined,
   availableAxes,
+  namedInstances: availableInstances,
 });
 
 const localizeOptions = (opts: (typeof rawWeightSets)[number]['options']) =>
@@ -158,6 +162,7 @@ const blockSlots = await Promise.all(
       total={blocks.length}
       weightSet={weightSets[block.weightSet]!}
       axes={axes}
+      namedInstances={namedInstances}
       toolbar={mergedToolbar}
       chrome={block.chrome ?? resolvedChrome}
       density={block.density ?? resolvedDensity}

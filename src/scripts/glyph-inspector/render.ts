@@ -3,6 +3,8 @@
  * Used ONLY when `<glyph-inspector>` is mounted empty (Vanilla JS, React, Vue, Svelte, Solid);
  * Astro SSR markup skips this completely to preserve zero-CLS pre-rendered HTML.
  */
+import { KIT_ICONS } from '../../components/ui/kit-icons';
+import { isSvgExportAllowed } from '../../lib/glyph-copy';
 import { parseVariableFontStyleToken } from '../../lib/font-weight-token';
 import {
   makeGlyphCategory,
@@ -18,6 +20,7 @@ import { formatGlyphMeta, unicodeTagText } from '../../lib/unicode-tag';
 import { resolveWeightSet } from '../../lib/weight-set';
 import type { GlyphIdTable } from '../../node/glyph-ids';
 import type { KitControlClassNames } from '../../types/class-names';
+import type { FontNamedInstance } from '../../types/font-source';
 import {
   formatTemplate,
   mergeGlyphInspectorLabels,
@@ -42,10 +45,14 @@ export interface GlyphInspectorRenderProps {
   weightOptions?: readonly { label: string; value: string }[];
   selectedWeight?: string;
   variableFont?: GlyphVariableFont | null;
+  namedInstances?: readonly FontNamedInstance[];
   glyphIds?: GlyphIdTable | null;
   initial?: GlyphCellRef;
   canvasCursor?: string;
   searchable?: boolean;
+  categoryTabs?: boolean;
+  showBbox?: boolean;
+  showDirection?: boolean;
   layout?: GlyphInspectorLayout;
   density?: GlyphInspectorDensity;
   locale?: string;
@@ -195,6 +202,8 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   const axes = safeVariableFont ? normalizeVariableAxes(safeVariableFont) : [];
   const primaryAxis = axes[0] ?? null;
   const extraAxes = axes.slice(1);
+  const namedInstances = props.namedInstances?.length ? [...props.namedInstances] : [];
+  const allowSvgExport = isSvgExportAllowed(protectionMode);
   const canvasCursor = props.canvasCursor ?? (primaryAxis ? 'ew-resize' : 'default');
 
   host.classList.add('tf-gi-root', 'glyph-inspector-root');
@@ -238,6 +247,12 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   host.dataset.initialGlyphLang = initialCategory.lang ?? '';
   if (safeVariableFont) host.dataset.glyphVariableFont = JSON.stringify(safeVariableFont);
   else delete host.dataset.glyphVariableFont;
+  if (namedInstances.length > 0) host.dataset.glyphNamedInstances = JSON.stringify(namedInstances);
+  else delete host.dataset.glyphNamedInstances;
+  if (props.showBbox) host.dataset.initialBbox = 'true';
+  else delete host.dataset.initialBbox;
+  if (props.showDirection) host.dataset.initialDirection = 'true';
+  else delete host.dataset.initialDirection;
   if (props.glyphIds && Object.keys(props.glyphIds.variants).length > 0) {
     host.dataset.glyphVariants = JSON.stringify(props.glyphIds.variants);
   } else {
@@ -249,6 +264,23 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     copied: labels.copied,
     variantJumpAction: labels.variantJumpAction,
     canvasAriaTemplate: labels.canvasAriaTemplate,
+    instancesLabel: labels.instancesLabel,
+    instanceCustom: labels.instanceCustom,
+    zoomIn: labels.zoomIn,
+    zoomOut: labels.zoomOut,
+    zoomReset: labels.zoomReset,
+    overlayBbox: labels.overlayBbox,
+    overlayDirection: labels.overlayDirection,
+    nodeCorner: labels.nodeCorner,
+    nodeSmooth: labels.nodeSmooth,
+    nodeHandle: labels.nodeHandle,
+    copyChar: labels.copyChar,
+    copyUnicode: labels.copyUnicode,
+    copyHtml: labels.copyHtml,
+    copyCss: labels.copyCss,
+    copySvgPath: labels.copySvgPath,
+    copySvg: labels.copySvg,
+    categoryAll: labels.categoryAll,
     metrics: labels.metrics,
   });
   host.dataset.labelLoading = labels.loading;
@@ -375,6 +407,58 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   toggleWrap.appendChild(outlineBtn);
   controls.appendChild(toggleWrap);
 
+  if (primaryAxis && namedInstances.length > 0) {
+    const instOptions = namedInstances.map((inst) => ({ label: inst.name, value: inst.name }));
+    const initialInst =
+      instOptions.find((opt) => {
+        const inst = namedInstances.find((n) => n.name === opt.value);
+        if (!inst) return false;
+        return Object.entries(inst.coordinates).every(([tag, val]) => {
+          const axis = axes.find((a) => a.tag === tag);
+          return axis ? Math.abs(axis.default - val) < 0.5 : true;
+        });
+      }) ?? instOptions[0]!;
+    const instWrap = createEl(doc, 'div', ['tf-gi-instances', classNames?.inspectorInstances]);
+    instWrap.dataset.part = 'instances';
+    const instId = `${idPrefix}-gi-instances`;
+    const instTrigId = `${instId}-trigger`;
+    const instListId = `${instId}-listbox`;
+    const instRoot = createEl(doc, 'div', ['tf-select', classNames?.dropdownRoot]);
+    instRoot.id = instId;
+    instRoot.dataset.role = 'instance-select';
+    instRoot.dataset.selectPurpose = labels.instancesLabel;
+    const instTrig = createEl(doc, 'button', ['tf-select-trigger', 'tf-dropdown-trigger', classNames?.dropdownTrigger]);
+    instTrig.type = 'button';
+    instTrig.id = instTrigId;
+    instTrig.setAttribute('aria-haspopup', 'listbox');
+    instTrig.setAttribute('aria-expanded', 'false');
+    instTrig.setAttribute('aria-controls', instListId);
+    instTrig.setAttribute('aria-label', `${labels.instancesLabel}${ariaSeparator}${initialInst.label}`);
+    const instVal = createEl(doc, 'span', ['tf-select-value', 'select-value']);
+    instVal.textContent = initialInst.label;
+    const instArrow = createEl(doc, 'span', ['tf-select-arrow', 'select-arrow']);
+    instArrow.setAttribute('aria-hidden', 'true');
+    instTrig.append(instVal, instArrow);
+    const instPanel = createEl(doc, 'div', ['tf-select-dropdown', 'tf-dropdown-panel', classNames?.dropdownPanel]);
+    instPanel.id = instListId;
+    instPanel.setAttribute('role', 'listbox');
+    instPanel.setAttribute('aria-labelledby', instTrigId);
+    instPanel.inert = true;
+    for (const opt of instOptions) {
+      const btn = createEl(doc, 'button', ['tf-select-option', 'tf-dropdown-row', classNames?.dropdownOption]);
+      btn.type = 'button';
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', opt.value === initialInst.value ? 'true' : 'false');
+      btn.tabIndex = -1;
+      btn.dataset.value = opt.value;
+      btn.textContent = opt.label;
+      instPanel.appendChild(btn);
+    }
+    instRoot.append(instTrig, instPanel);
+    instWrap.appendChild(instRoot);
+    controls.appendChild(instWrap);
+  }
+
   if (primaryAxis) {
     const hint = createEl(doc, 'span', ['tf-gi-scrub-hint', 'glyph-scrub-hint']);
     hint.dataset.role = 'scrub-hint';
@@ -491,7 +575,51 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   copyStatus.dataset.role = 'copy-status';
   copyStatus.setAttribute('role', 'status');
   copyStatus.setAttribute('aria-live', 'polite');
-  identity.append(uBtn, metaEl, copyStatus);
+  const copyMenuWrap = createEl(doc, 'div', ['tf-gi-copy-menu-wrap']);
+  const copyTrigger = createEl(doc, 'button', ['tf-gi-copy-menu-btn']);
+  copyTrigger.type = 'button';
+  copyTrigger.dataset.role = 'copy-menu-trigger';
+  copyTrigger.dataset.part = 'copy-menu-trigger';
+  copyTrigger.setAttribute('aria-haspopup', 'menu');
+  copyTrigger.setAttribute('aria-expanded', 'false');
+  copyTrigger.setAttribute('aria-label', labels.copyMenuLabel);
+  copyTrigger.title = labels.copyMenuLabel;
+  const copySvg = doc.createElementNS(SVG_NS, 'svg');
+  copySvg.setAttribute('viewBox', '0 0 24 24');
+  copySvg.setAttribute('width', '13');
+  copySvg.setAttribute('height', '13');
+  copySvg.setAttribute('fill', 'currentColor');
+  copySvg.setAttribute('aria-hidden', 'true');
+  for (const shape of KIT_ICONS.copy) {
+    const p = doc.createElementNS(SVG_NS, shape.tag);
+    p.setAttribute('d', shape.d);
+    copySvg.appendChild(p);
+  }
+  copyTrigger.appendChild(copySvg);
+  const copyMenu = createEl(doc, 'div', ['tf-gi-copy-menu', classNames?.inspectorCopyMenu]);
+  copyMenu.dataset.role = 'copy-menu';
+  copyMenu.dataset.part = 'copy-menu';
+  copyMenu.setAttribute('role', 'menu');
+  copyMenu.hidden = true;
+  const menuItems: Array<[string, string]> = [
+    ['char', labels.copyChar],
+    ['unicode', labels.copyUnicode],
+    ['html', labels.copyHtml],
+    ['css', labels.copyCss],
+  ];
+  if (allowSvgExport) {
+    menuItems.push(['svg-path', labels.copySvgPath], ['svg', labels.copySvg]);
+  }
+  for (const [format, text] of menuItems) {
+    const mi = createEl(doc, 'button', ['tf-gi-copy-menu__item']);
+    mi.type = 'button';
+    mi.setAttribute('role', 'menuitem');
+    mi.dataset.copyFormat = format;
+    mi.textContent = text;
+    copyMenu.appendChild(mi);
+  }
+  copyMenuWrap.append(copyTrigger, copyMenu);
+  identity.append(uBtn, copyMenuWrap, metaEl, copyStatus);
 
   const slotCanvasActions = createEl(doc, 'div', ['tf-gi-slot', 'tf-gi-slot--canvas-actions']);
   slotCanvasActions.dataset.part = 'slot-canvas-actions';
@@ -543,7 +671,51 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   desc.id = `${idPrefix}-canvas-desc`;
   desc.dataset.role = 'canvas-desc';
   canvasWrap.append(header, standin, status, canvas, desc);
-  sidebar.appendChild(canvasWrap);
+
+  const canvasBar = createEl(doc, 'div', ['tf-gi-canvas-bar', classNames?.inspectorCanvasBar]);
+  canvasBar.dataset.part = 'canvas-bar';
+  const overlays = createEl(doc, 'div', ['tf-gi-overlays']);
+  overlays.dataset.part = 'overlays';
+  const bboxBtn = createEl(doc, 'button', ['tf-gi-overlay-btn']);
+  bboxBtn.type = 'button';
+  bboxBtn.dataset.role = 'bbox-toggle';
+  bboxBtn.setAttribute('aria-pressed', props.showBbox ? 'true' : 'false');
+  bboxBtn.textContent = labels.overlayBbox;
+  const dirBtn = createEl(doc, 'button', ['tf-gi-overlay-btn']);
+  dirBtn.type = 'button';
+  dirBtn.dataset.role = 'direction-toggle';
+  dirBtn.setAttribute('aria-pressed', props.showDirection ? 'true' : 'false');
+  dirBtn.textContent = labels.overlayDirection;
+  const nodeReadout = createEl(doc, 'span', ['tf-gi-node-readout']);
+  nodeReadout.dataset.role = 'node-readout';
+  nodeReadout.dataset.part = 'node-readout';
+  nodeReadout.setAttribute('aria-live', 'polite');
+  overlays.append(bboxBtn, dirBtn, nodeReadout);
+
+  const zoomControls = createEl(doc, 'div', ['tf-gi-zoom-controls', classNames?.inspectorZoom]);
+  zoomControls.dataset.part = 'zoom-controls';
+  const zOut = createEl(doc, 'button', ['tf-gi-zoom-btn']);
+  zOut.type = 'button';
+  zOut.dataset.role = 'zoom-out';
+  zOut.setAttribute('aria-label', labels.zoomOut);
+  zOut.title = labels.zoomOut;
+  zOut.disabled = true;
+  zOut.textContent = '−';
+  const zReset = createEl(doc, 'button', ['tf-gi-zoom-btn', 'tf-gi-zoom-btn--reset']);
+  zReset.type = 'button';
+  zReset.dataset.role = 'zoom-reset';
+  zReset.setAttribute('aria-label', labels.zoomReset);
+  zReset.title = labels.zoomReset;
+  zReset.textContent = '100%';
+  const zIn = createEl(doc, 'button', ['tf-gi-zoom-btn']);
+  zIn.type = 'button';
+  zIn.dataset.role = 'zoom-in';
+  zIn.setAttribute('aria-label', labels.zoomIn);
+  zIn.title = labels.zoomIn;
+  zIn.textContent = '+';
+  zoomControls.append(zOut, zReset, zIn);
+  canvasBar.append(overlays, zoomControls);
+  sidebar.append(canvasWrap, canvasBar);
 
   const panelShell = createEl(doc, 'div', ['tf-gi-panel-shell', 'glyph-inspector-panel-shell']);
   panelShell.dataset.part = 'panel-shell';
@@ -563,6 +735,31 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     sw.appendChild(inp);
     panelShell.appendChild(sw);
   }
+  if (props.categoryTabs && categories.length > 1) {
+    const tabs = createEl(doc, 'div', ['tf-gi-cat-tabs', classNames?.inspectorCategoryTabs]);
+    tabs.dataset.part = 'category-tabs';
+    tabs.setAttribute('role', 'group');
+    tabs.setAttribute('aria-label', labels.panelAria);
+    const allBtn = createEl(doc, 'button', ['tf-gi-cat-tab']);
+    allBtn.type = 'button';
+    allBtn.dataset.catTab = '';
+    allBtn.setAttribute('aria-pressed', 'true');
+    allBtn.textContent = labels.categoryAll;
+    tabs.appendChild(allBtn);
+    for (const cat of categories) {
+      const btn = createEl(doc, 'button', ['tf-gi-cat-tab']);
+      btn.type = 'button';
+      btn.dataset.catTab = cat.name;
+      btn.setAttribute('aria-pressed', 'false');
+      const nameSpan = createEl(doc, 'span');
+      nameSpan.textContent = formatCategory(cat.name);
+      const countSpan = createEl(doc, 'span', ['tf-gi-cat-tab__count']);
+      countSpan.textContent = String(cat.cells.length);
+      btn.append(nameSpan, countSpan);
+      tabs.appendChild(btn);
+    }
+    panelShell.appendChild(tabs);
+  }
   const empty = createEl(doc, 'p', ['tf-gi-empty']);
   empty.dataset.glyphEmpty = '';
   empty.hidden = true;
@@ -577,6 +774,7 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
 
   categories.forEach((cat, categoryIndex) => {
     const catShell = createEl(doc, 'div', ['tf-gi-category-shell', 'glyph-category-shell']);
+    catShell.dataset.categoryName = cat.name;
     const title = createEl(doc, 'h3', ['tf-gi-category-title', 'glyph-category-title']);
     title.id = `${idPrefix}-cat-${categoryIndex}`;
     title.textContent = formatCategory(cat.name);

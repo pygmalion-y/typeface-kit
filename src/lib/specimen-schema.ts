@@ -27,6 +27,9 @@ export type SpecimenChromeMode = z.infer<typeof specimenChromeModeSchema>;
 export const specimenDensitySchema = z.enum(['comfortable', 'compact']);
 export type SpecimenDensity = z.infer<typeof specimenDensitySchema>;
 
+export const specimenTextCaseSchema = z.enum(['none', 'uppercase', 'lowercase', 'capitalize']);
+export type SpecimenTextCase = z.infer<typeof specimenTextCaseSchema>;
+
 export const specimenSyncFieldSchema = z.enum([
   'text',
   'weight',
@@ -36,6 +39,8 @@ export const specimenSyncFieldSchema = z.enum([
   'axes',
   'features',
   'align',
+  'textCase',
+  'kerning',
   'theme',
 ]);
 export type SpecimenSyncField = z.infer<typeof specimenSyncFieldSchema>;
@@ -60,6 +65,7 @@ export type SpecimenTextPreset = z.infer<typeof specimenTextPresetSchema>;
 
 export const specimenToolbarOrderItemSchema = z.enum([
   'metrics',
+  'instances',
   'presets',
   'swatches',
   'layout',
@@ -84,6 +90,14 @@ export const specimenToolbarOptionsSchema = z.object({
   openType: z.boolean().optional(),
   /** Show sliders for detected/declared variable axes (beyond the static weight dropdown). */
   axes: z.boolean().optional(),
+  /** Show Play/Pause ping-pong animation toggles on variable axis sliders. */
+  animateAxes: z.boolean().optional(),
+  /** Show `fvar`/`STAT` named instance selector when instances are available. */
+  instances: z.boolean().optional(),
+  /** Show a text-casing cycle toggle (`none` / `uppercase` / `capitalize` / `lowercase`). */
+  textCase: z.boolean().optional(),
+  /** Show an optical kerning (`font-kerning`) toggle. */
+  kerning: z.boolean().optional(),
   /** Show the Align Right button alongside Left/Center. */
   rightAlign: z.boolean().optional(),
   /** Show the LTR/RTL direction toggle. */
@@ -118,6 +132,14 @@ const specimenBlockStyleFields = {
   dir: z.enum(['ltr', 'rtl', 'auto']).optional(),
   /** Initial CSS writing-mode. */
   writingMode: z.enum(['horizontal-tb', 'vertical-rl']).optional(),
+  /** Initial CSS text-transform casing. */
+  textCase: specimenTextCaseSchema.optional(),
+  /** Enable/disable optical kerning (`font-kerning`, default `true`). */
+  kerning: z.boolean().optional(),
+  /** Tie `opsz` optical size automatically to live rendered pixel size (`font-optical-sizing: auto`). */
+  autoOpsz: z.boolean().optional(),
+  /** Custom pixel sizes for `mode: 'waterfall'` rows. */
+  waterfallSizes: z.array(z.number().positive()).min(2).max(24).optional(),
   /** Initial variation axis coordinates (e.g. `{ wght: 500, wdth: 85 }`). */
   axes: z.record(z.string(), z.number()).optional(),
   fontSize: z.string().optional(),
@@ -150,7 +172,7 @@ const specimenBlockStyleFields = {
 const specimenModeDefaultsSchema = z.object(specimenBlockStyleFields);
 
 export const specimenPlaygroundSchema = z.object({
-  mode: z.enum(['word', 'phrase', 'paragraph']).optional(),
+  mode: z.enum(['word', 'phrase', 'paragraph', 'waterfall']).optional(),
   text: z.string(),
   ...specimenBlockStyleFields,
 });
@@ -179,6 +201,7 @@ export const specimenSectionSchema = z.object({
       word: specimenModeDefaultsSchema.optional(),
       phrase: specimenModeDefaultsSchema.optional(),
       paragraph: specimenModeDefaultsSchema.optional(),
+      waterfall: specimenModeDefaultsSchema.optional(),
     })
     .optional(),
   playgrounds: z.array(specimenPlaygroundSchema).optional(),

@@ -9,7 +9,9 @@ import '../styles/ui-controls.css';
 import '../styles/toolbar.css';
 import '../styles/glyph-inspector.css';
 import KitDropdownSelect from './ui/KitDropdownSelect.astro';
+import KitIcon from './ui/KitIcon.astro';
 import KitToggle from './ui/KitToggle.astro';
+import { isSvgExportAllowed } from '../lib/glyph-copy';
 import { parseVariableFontStyleToken } from '../lib/font-weight-token';
 import {
   normalizeVariableAxes,
@@ -26,7 +28,7 @@ import { resolveWeightSet } from '../lib/weight-set';
 import type { GlyphIdTable } from '../node/glyph-ids';
 import { resolveGlyphInspector, type GlyphCategoryInput } from '../node/resolve-glyphs';
 import type { KitControlClassNames } from '../types/class-names';
-import type { TypefaceFontSource } from '../types/font-source';
+import type { FontNamedInstance, TypefaceFontSource } from '../types/font-source';
 import {
   formatTemplate,
   mergeGlyphInspectorLabels,
@@ -51,9 +53,13 @@ interface Props {
   fontSources?: Record<string, string>;
   initial?: GlyphCellRef;
   variableFont?: GlyphVariableFont | null;
+  namedInstances?: readonly FontNamedInstance[];
   glyphIds?: GlyphIdTable | null;
   canvasCursor?: string;
   searchable?: boolean;
+  categoryTabs?: boolean;
+  showBbox?: boolean;
+  showDirection?: boolean;
   layout?: GlyphInspectorLayout;
   density?: GlyphInspectorDensity;
   locale?: string;
@@ -78,9 +84,13 @@ const {
   fontSources: fontSourcesProp,
   initial: initialProp,
   variableFont: variableFontProp,
+  namedInstances: namedInstancesProp,
   glyphIds: glyphIdsProp,
   canvasCursor: canvasCursorProp,
   searchable = false,
+  categoryTabs = false,
+  showBbox = false,
+  showDirection = false,
   layout = 'split',
   density = 'comfortable',
   locale = 'en',
@@ -142,6 +152,25 @@ const normalizedAxes = variableFontForClient ? normalizeVariableAxes(variableFon
 const primaryAxis = normalizedAxes[0] ?? null;
 const extraAxes = normalizedAxes.slice(1);
 const variableFontJson = variableFontForClient ? JSON.stringify(variableFontForClient) : null;
+const namedInstances: FontNamedInstance[] = namedInstancesProp?.length
+  ? [...namedInstancesProp]
+  : resolved?.namedInstances?.length
+    ? [...resolved.namedInstances]
+    : fontSource?.namedInstances?.length
+      ? [...fontSource.namedInstances]
+      : [];
+const namedInstancesJson = namedInstances.length > 0 ? JSON.stringify(namedInstances) : null;
+const instanceOptions = namedInstances.map((inst) => ({ label: inst.name, value: inst.name }));
+const initialInstance =
+  instanceOptions.find((opt) => {
+    const inst = namedInstances.find((n) => n.name === opt.value);
+    if (!inst) return false;
+    return Object.entries(inst.coordinates).every(([tag, val]) => {
+      const axis = normalizedAxes.find((a) => a.tag === tag);
+      return axis ? Math.abs(axis.default - val) < 0.5 : true;
+    });
+  })?.value ?? instanceOptions[0]?.value ?? '';
+const allowSvgExport = isSvgExportAllowed(protectionMode);
 
 const formatWeightLabel = (raw: string) => (labels.formatWeight ? labels.formatWeight(raw) : raw);
 const formatAxisLabel = (raw: string) => (labels.formatAxis ? labels.formatAxis(raw) : raw);
@@ -207,6 +236,23 @@ const runtimeLabelsJson = JSON.stringify({
   copied: labels.copied,
   variantJumpAction: labels.variantJumpAction,
   canvasAriaTemplate: labels.canvasAriaTemplate,
+  instancesLabel: labels.instancesLabel,
+  instanceCustom: labels.instanceCustom,
+  zoomIn: labels.zoomIn,
+  zoomOut: labels.zoomOut,
+  zoomReset: labels.zoomReset,
+  overlayBbox: labels.overlayBbox,
+  overlayDirection: labels.overlayDirection,
+  nodeCorner: labels.nodeCorner,
+  nodeSmooth: labels.nodeSmooth,
+  nodeHandle: labels.nodeHandle,
+  copyChar: labels.copyChar,
+  copyUnicode: labels.copyUnicode,
+  copyHtml: labels.copyHtml,
+  copyCss: labels.copyCss,
+  copySvgPath: labels.copySvgPath,
+  copySvg: labels.copySvg,
+  categoryAll: labels.categoryAll,
   metrics: labels.metrics,
 });
 const primaryFaceId = variableFontForClient?.faceId ?? fontSource?.faces[0]?.id ?? 'roman';
@@ -243,7 +289,10 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
   data-initial-glyph-lang={initialGlyphLang}
   data-glyph-font-sources={fontSourcesJson}
   data-glyph-variable-font={variableFontJson}
+  data-glyph-named-instances={namedInstancesJson}
   data-glyph-variants={glyphVariantsJson}
+  data-initial-bbox={showBbox ? 'true' : undefined}
+  data-initial-direction={showDirection ? 'true' : undefined}
   data-labels={runtimeLabelsJson}
   data-label-loading={labels.loading}
   data-label-load-error={labels.loadError}
@@ -293,6 +342,22 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
             buttonClass={classNames?.toggleButton}
             labelClass={classNames?.toggleLabel}
           />
+          {primaryAxis && instanceOptions.length > 0 ? (
+            <div class:list={['tf-gi-instances', classNames?.inspectorInstances]} data-part="instances">
+              <KitDropdownSelect
+                id={`${idPrefix}-gi-instances`}
+                data-role="instance-select"
+                options={instanceOptions}
+                selected={initialInstance}
+                selectPurpose={labels.instancesLabel}
+                ariaSeparator={ariaSeparator}
+                class={classNames?.dropdownRoot}
+                triggerClass={classNames?.dropdownTrigger}
+                panelClass={classNames?.dropdownPanel}
+                optionClass={classNames?.dropdownOption}
+              />
+            </div>
+          ) : null}
           {primaryAxis ? (
             <span class="tf-gi-scrub-hint glyph-scrub-hint" data-role="scrub-hint" aria-hidden="true">
               {labels.scrubHint}
@@ -373,6 +438,38 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
               data-role="unicode-tag"
               title={labels.copyHint}
             >{initialUnicodeTag}</button>
+            <div class="tf-gi-copy-menu-wrap">
+              <button
+                type="button"
+                class="tf-gi-copy-menu-btn"
+                data-role="copy-menu-trigger"
+                data-part="copy-menu-trigger"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-label={labels.copyMenuLabel}
+                title={labels.copyMenuLabel}
+              >
+                <KitIcon name="copy" size={13} />
+              </button>
+              <div
+                class:list={['tf-gi-copy-menu', classNames?.inspectorCopyMenu]}
+                data-role="copy-menu"
+                data-part="copy-menu"
+                role="menu"
+                hidden
+              >
+                <button type="button" class="tf-gi-copy-menu__item" role="menuitem" data-copy-format="char">{labels.copyChar}</button>
+                <button type="button" class="tf-gi-copy-menu__item" role="menuitem" data-copy-format="unicode">{labels.copyUnicode}</button>
+                <button type="button" class="tf-gi-copy-menu__item" role="menuitem" data-copy-format="html">{labels.copyHtml}</button>
+                <button type="button" class="tf-gi-copy-menu__item" role="menuitem" data-copy-format="css">{labels.copyCss}</button>
+                {allowSvgExport ? (
+                  <>
+                    <button type="button" class="tf-gi-copy-menu__item" role="menuitem" data-copy-format="svg-path">{labels.copySvgPath}</button>
+                    <button type="button" class="tf-gi-copy-menu__item" role="menuitem" data-copy-format="svg">{labels.copySvg}</button>
+                  </>
+                ) : null}
+              </div>
+            </div>
             <span class="tf-gi-meta-detail glyph-meta-detail" data-part="meta-detail" id={`${idPrefix}-inspector-meta`} data-role="meta-detail" hidden={!initialMetaText}>
               {initialMetaText}
             </span>
@@ -419,6 +516,28 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
         ></canvas>
         <p class="tf-sr-only sr-only" id={`${idPrefix}-canvas-desc`} data-role="canvas-desc"></p>
       </div>
+      <div class:list={['tf-gi-canvas-bar', classNames?.inspectorCanvasBar]} data-part="canvas-bar">
+        <div class="tf-gi-overlays" data-part="overlays">
+          <button
+            type="button"
+            class="tf-gi-overlay-btn"
+            data-role="bbox-toggle"
+            aria-pressed={showBbox ? 'true' : 'false'}
+          >{labels.overlayBbox}</button>
+          <button
+            type="button"
+            class="tf-gi-overlay-btn"
+            data-role="direction-toggle"
+            aria-pressed={showDirection ? 'true' : 'false'}
+          >{labels.overlayDirection}</button>
+          <span class="tf-gi-node-readout" data-role="node-readout" data-part="node-readout" aria-live="polite"></span>
+        </div>
+        <div class:list={['tf-gi-zoom-controls', classNames?.inspectorZoom]} data-part="zoom-controls">
+          <button type="button" class="tf-gi-zoom-btn" data-role="zoom-out" aria-label={labels.zoomOut} title={labels.zoomOut} disabled>−</button>
+          <button type="button" class="tf-gi-zoom-btn tf-gi-zoom-btn--reset" data-role="zoom-reset" aria-label={labels.zoomReset} title={labels.zoomReset}>100%</button>
+          <button type="button" class="tf-gi-zoom-btn" data-role="zoom-in" aria-label={labels.zoomIn} title={labels.zoomIn}>+</button>
+        </div>
+      </div>
     </div>
     <div class="tf-gi-panel-shell glyph-inspector-panel-shell" data-part="panel-shell">
       {hasBeforeGrid ? (
@@ -436,6 +555,17 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
           />
         </div>
       ) : null}
+      {categoryTabs && categories.length > 1 ? (
+        <div class:list={['tf-gi-cat-tabs', classNames?.inspectorCategoryTabs]} data-part="category-tabs" role="group" aria-label={labels.panelAria}>
+          <button type="button" class="tf-gi-cat-tab" data-cat-tab="" aria-pressed="true">{labels.categoryAll}</button>
+          {categories.map((cat) => (
+            <button type="button" class="tf-gi-cat-tab" data-cat-tab={cat.name} aria-pressed="false">
+              <span>{formatCategoryLabel(cat.name)}</span>
+              <span class="tf-gi-cat-tab__count">{cat.cells.length}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       <p class="tf-gi-empty" data-glyph-empty hidden>{labels.noMatches}</p>
       <div
         class:list={['tf-gi-panel', 'glyph-inspector-panel', classNames?.inspectorPanel]}
@@ -445,7 +575,7 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
         style={{ fontFamily }}
       >
         {categories.map((cat, categoryIndex) => (
-          <div class="tf-gi-category-shell glyph-category-shell">
+          <div class="tf-gi-category-shell glyph-category-shell" data-category-name={cat.name}>
             <h3 class="tf-gi-category-title glyph-category-title" id={`${idPrefix}-cat-${categoryIndex}`}>
               {formatCategoryLabel(cat.name)}
             </h3>

@@ -4,6 +4,8 @@ import {
   computeOutlineVisualScale,
   layoutMetricValuePositions,
   type ClassifiedGlyphNodes,
+  type ContourStartInfo,
+  type HoveredGlyphNode,
 } from './outline-geometry';
 import type { MetricLabelEntry, MetricLine, OtGlyph, PathCmd } from './types';
 
@@ -21,6 +23,7 @@ export function updateMetricLabels(
   metrics: MetricLine[],
   cache: Map<string, MetricLabelEntry>,
   displayLabels?: Readonly<Record<string, string>>,
+  clipHeight?: number,
 ) {
   metrics.forEach((m) => {
     const key = metricLabelDomKey(m.name);
@@ -56,6 +59,9 @@ export function updateMetricLabels(
       labels.value.style.top = topPx;
       labels.top = topPx;
     }
+    const hidden = clipHeight != null && clipHeight > 0 ? m.y < 18 || m.y > clipHeight - 8 : false;
+    if (labels.name.hidden !== hidden) labels.name.hidden = hidden;
+    if (labels.value.hidden !== hidden) labels.value.hidden = hidden;
   });
 }
 
@@ -454,4 +460,128 @@ export function drawPathCommands(
     ctx.lineWidth = strokeWidth;
     ctx.stroke();
   }
+}
+
+export function drawGlyphBoundingBox(
+  ctx: CanvasRenderingContext2D,
+  originX: number,
+  yBaseline: number,
+  scale: number,
+  bounds: { xMin: number; xMax: number; yMin: number; yMax: number },
+  color: string,
+  serifFamily: string,
+  dpr = 1,
+): void {
+  const x1 = snapHairline(originX + bounds.xMin * scale, dpr);
+  const x2 = snapHairline(originX + bounds.xMax * scale, dpr);
+  const y1 = snapHairline(yBaseline - bounds.yMax * scale, dpr);
+  const y2 = snapHairline(yBaseline - bounds.yMin * scale, dpr);
+  const w = Math.max(0, x2 - x1);
+  const h = Math.max(0, y2 - y1);
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.42;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.rect(x1, y1, w, h);
+  ctx.stroke();
+
+  const label = `${Math.round(bounds.xMax - bounds.xMin)} × ${Math.round(bounds.yMax - bounds.yMin)}`;
+  ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.65;
+  ctx.font = `11px ${serifFamily}`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(label, x2, Math.max(14, y1 - 4));
+  ctx.restore();
+}
+
+export function drawContourDirections(
+  ctx: CanvasRenderingContext2D,
+  starts: readonly ContourStartInfo[],
+  originX: number,
+  yBaseline: number,
+  scale: number,
+  color: string,
+  bgColor: string,
+): void {
+  if (starts.length === 0) return;
+  ctx.save();
+  ctx.setLineDash([]);
+  for (const s of starts) {
+    const sx = originX + s.x * scale;
+    const sy = yBaseline - s.y * scale;
+    const dx = s.tx;
+    const dy = -s.ty;
+    const nx = -dy;
+    const ny = dx;
+
+    // Start node outer ring
+    ctx.beginPath();
+    ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Directional chevron positioned slightly along outgoing tangent
+    const tipDist = 13;
+    const baseDist = 7;
+    const halfW = 3.6;
+    const tipX = sx + dx * tipDist;
+    const tipY = sy + dy * tipDist;
+    const b1X = sx + dx * baseDist + nx * halfW;
+    const b1Y = sy + dy * baseDist + ny * halfW;
+    const b2X = sx + dx * baseDist - nx * halfW;
+    const b2Y = sy + dy * baseDist - ny * halfW;
+
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(b1X, b1Y);
+    ctx.lineTo(b2X, b2Y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = bgColor;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawHoveredNodeHighlight(
+  ctx: CanvasRenderingContext2D,
+  node: HoveredGlyphNode,
+  originX: number,
+  yBaseline: number,
+  scale: number,
+  colors: { corner: string; smooth: string; handle: string; bg: string },
+): void {
+  const cx = originX + node.x * scale;
+  const cy = yBaseline - node.y * scale;
+  const strokeColor =
+    node.kind === 'corner' ? colors.corner : node.kind === 'smooth' ? colors.smooth : colors.handle;
+
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = 1.75;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(cx - 10, cy);
+  ctx.lineTo(cx - 7.5, cy);
+  ctx.moveTo(cx + 7.5, cy);
+  ctx.lineTo(cx + 10, cy);
+  ctx.moveTo(cx, cy - 10);
+  ctx.lineTo(cx, cy - 7.5);
+  ctx.moveTo(cx, cy + 7.5);
+  ctx.lineTo(cx, cy + 10);
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+  ctx.restore();
 }

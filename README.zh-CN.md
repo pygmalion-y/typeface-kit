@@ -251,16 +251,20 @@ sp.destroy();
 `<Specimen />` 与 `<type-specimen>` 支持多种工具栏形态、细粒度控件开关、Light DOM 插槽、多样本联动、URL 状态同步与命令式 API：
 
 - **工具栏形态与密度** — 通过 `chrome` 切换 `'visible'`（默认常显）、`'shy'`（悬停/聚焦显隐）、`'floating'`（底部悬浮栏）或 `'none'`（无头模式）；通过 `density` 切换 `'comfortable'` 或 `'compact'`。
-- **细粒度控件开关与排序** — 在 `toolbar` 中按需独立开关任意控件（`weight`、`size`、`lineHeight`、`letterSpacing`、`align`、`columns`、`openType`、`swatches`、`presets`、`syncToggle`、`mobileDrawer`），并通过 `toolbar.order`（`['openType', 'layout', 'metrics', 'swatches', 'presets']`）重排工具栏分组顺序；点击滑块数值可直接键入精确数字。
+- **细粒度控件开关与排序** — 在 `toolbar` 中按需独立开关任意控件（`weight`、`size`、`lineHeight`、`letterSpacing`、`align`、`columns`、`openType`、`instances`、`axes`、`animateAxes`、`textCase`、`kerning`、`swatches`、`presets`、`syncToggle`、`mobileDrawer`），并通过 `toolbar.order`（`['instances', 'openType', 'layout', 'metrics', 'swatches', 'presets']`）重排工具栏分组顺序；点击滑块数值可直接键入精确数字。
+- **瀑布流模式与专业排版控制** — 使用 `mode="waterfall"`（可选 `waterfallSizes`，默认 `[72, 56, 42, 32, 24, 18, 14, 12]`）实现一处编辑、全字号同步更新；支持 `fvar`/`STAT` 命名实例选择器（`toolbar.instances`）、**自动 `opsz`** 光学字号锁定（`font-optical-sizing: auto` 与手动 `"opsz"` 切换）、大小写循环切换（`toolbar.textCase`：`Aa` / `AA` / `Ab` / `aa`）、光学字偶距开关（`toolbar.kerning`）以及平滑往复的可变轴动画（`toolbar.animateAxes`）。
 - **Light DOM 扩展插槽** — 通过 `toolbar-start`、`toolbar-end` 与 `after-editor` 插槽注入自定义按钮或说明（Astro `<Specimen />` 支持全局共享或按块索引覆盖如 `toolbar-start-0`、`toolbar-end-1`、`after-editor-0`），同时支持 React `children`、Vue 默认插槽或 `<type-specimen>` 内的 `<div data-slot="toolbar-end">`。
-- **多样本同步与可分享链接** — 为多个样本设置相同的 `syncGroup`（及可选 `syncFields`）即可实时联动编辑；开启 `syncUrl: 'hash' | 'query'` 可将当前样本状态同步到 URL 以便分享。
-- **命令式 API** — 直接在 `<type-specimen>` 元素上、通过 React `ref` / `elementRef`（`forwardRef`）或通过 Vue 模板 `ref`（`expose`）调用 `getState()`、`setState(patch)`、`setText(text)`、`setAxis(tag, value)`、`toggleFeature(tag)`、`setSwatch(swatch)`、`reset()` 与 `getCss()`。
+- **多样本同步与可分享链接** — 为多个样本设置相同的 `syncGroup`（及可选 `syncFields`，含 `textCase` 与 `kerning`）即可实时联动编辑；开启 `syncUrl: 'hash' | 'query'` 可将当前样本状态同步到 URL 以便分享。
+- **命令式 API** — 直接在 `<type-specimen>` 元素上、通过 React `ref` / `elementRef`（`forwardRef`）或通过 Vue 模板 `ref`（`expose`）调用 `getState()`、`setState(patch)`、`setText(text)`、`setAxis(tag, value)`、`setInstance(name)`、`setTextCase(mode)`、`setKerning(enabled)`、`setAutoOpsz(enabled)`、`toggleAxisAnimation(tag, playing?)`、`stopAllAnimations()`、`toggleFeature(tag)`、`setSwatch(swatch)`、`reset()` 与 `getCss()`。
 
-`<GlyphsInspector />` 与 `<glyph-inspector>` 已具备同等级的定制能力：
+`<GlyphsInspector />` 与 `<glyph-inspector>` 已具备同等级的定制能力，并新增专业级轮廓检视工具：
 
 - **容器查询响应式布局与密度** — 基于容器宽度自动切换排版（`@container tf-gi`，不再受限于视口宽度），支持 `layout`（`'split' | 'split-reverse' | 'stacked'`）与 `density`（`'comfortable' | 'compact'`），并暴露 `--tf-gi-layout-columns`、`--tf-gi-grid-cols`、`--tf-gi-canvas-height`（含 `-md` / `-sm` / `-reverse` / `-stacked` 变体）布局令牌。
+- **缩放、平移与轮廓叠加层** — 通过按钮、`Ctrl`/`⌘` + 滚轮或双击在 `100%`–`800%` 间平滑缩放（放大时拖动平移画布，`100%` 时保留水平拖动调轴）。开启轮廓模式后，可独立开关边界框（`showBbox`，虚线墨水边界与 `W × H`）和路径方向（`showDirection`，轮廓起点与绕向箭头），悬停任意节点即可查看实时 `(x, y)` 字体坐标。
+- **受保护感知的复制与导出菜单** — 点击 Unicode 标签快速复制字符，或展开旁侧复制菜单选择 `char`、`unicode`（`U+XXXX`）、`html`（`&#x...;`）与 `css`（`\XXXX`）转义。`svg-path` 与独立 `<svg>` 代码导出**仅在**未启用保护（`direct` 模式）时显示和可用，在 `prebaked-json` / `endpoint` 模式下严格禁用。
+- **多词搜索、分类筛选标签与命名实例** — 搜索支持同时匹配字符、显示文本、Unicode 码位（可省略 `U+`）、分类名、OpenType 特性标签与 `locl` 语言标签；开启 `categoryTabs` 可渲染分类筛选胶囊，传入 `namedInstances`（Astro 中自动从 `fvar`/`STAT` 提取）可快速切换变体坐标预设。
 - **Light DOM 扩展插槽** — 提供 `toolbar-start`、`toolbar-end`、`canvas-actions`、`before-grid` 与 `after-grid` 五个插槽（独立模式重渲染自动保留，React/Vue 安全协调）。
-- **命令式 API 与无损局部更新** — 直接在 `<glyph-inspector>` 或通过 Vue `expose` 调用 `getState()`、`selectGlyph(charOrKey, options?)`、`setWeight(token)`、`setAxis(tag, value)`、`setAxes(coords)`、`toggleOutlines(enabled?)` 与 `setSearch(query)`；修改 `layout`、`density`、`fontFamily`、`selectedWeight` 时会原地局部更新而不重建 DOM 或重复拉取字体。
+- **命令式 API 与无损局部更新** — 直接在 `<glyph-inspector>` 或通过 Vue `expose` 调用 `getState()`、`selectGlyph(charOrKey, options?)`、`setWeight(token)`、`setAxis(tag, value)`、`setAxes(coords)`、`setInstance(name)`、`toggleOutlines(enabled?)`、`setOverlays({ bbox, direction })`、`setZoom(zoom)`、`resetView()`、`setSearch(query)`、`setCategory(name)`、`copyGlyph(format?)` 与 `getGlyphSvg()`（受保护模式下严格返回 `null`）；修改 `layout`、`density`、`fontFamily`、`selectedWeight` 时会原地局部更新而不重建 DOM 或重复拉取字体。
 
 ```html
 <type-specimen
@@ -282,7 +286,7 @@ sp.destroy();
 | 元素 | 事件列表 |
 | --- | --- |
 | `<type-specimen>` | `tf-ready`, `tf-change`, `tf-copy-css` |
-| `<glyph-inspector>` | `tf-ready`, `tf-glyph-select`, `tf-axis-change`, `tf-outline-toggle`, `tf-font-load`, `tf-font-error` |
+| `<glyph-inspector>` | `tf-ready`, `tf-glyph-select`, `tf-axis-change`, `tf-outline-toggle`, `tf-glyph-copy`, `tf-font-load`, `tf-font-error` |
 
 ## 样式、CSS 层级与暗色模式
 
@@ -333,7 +337,7 @@ import '@pygmalion-y/typeface-kit/styles/shadcn.css';
 
 ### `data-part` 选择器与宿主类名钩子
 
-所有主要内部节点均提供稳定的 `data-part` 属性（如 `[data-part="toolbar"]`、`[data-part="toolbar-metrics"]`、`[data-part="editor"]`、`[data-part="canvas-wrapper"]`、`[data-part="grid"]`、`[data-part="cell"]` 与 `[data-part="slot-*"]`）。传入 `classNames?: KitControlClassNames`，即可将下拉、开关、工具栏、滑块、按钮组、色板、预设、编辑器、画布容器、搜索框、字形网格与单元格映射到你的设计系统类名。
+所有主要内部节点均提供稳定的 `data-part` 属性（如 `[data-part="toolbar"]`、`[data-part="toolbar-metrics"]`、`[data-part="editor"]`、`[data-part="instances"]`、`[data-part="canvas-wrapper"]`、`[data-part="canvas-bar"]`、`[data-part="zoom-controls"]`、`[data-part="copy-menu"]`、`[data-part="category-tabs"]`、`[data-part="grid"]`、`[data-part="cell"]` 与 `[data-part="slot-*"]`）。传入 `classNames?: KitControlClassNames`，即可将下拉、开关、工具栏、滑块、按钮组、色板、预设、命名实例、编辑器、瀑布流行、画布容器、画布栏、缩放控件、复制菜单、分类标签、搜索框、字形网格与单元格映射到你的设计系统类名。
 
 ## 本地化（i18n）
 
@@ -475,5 +479,5 @@ npm test             # 运行 Vitest 测试套件
 ## 社区与开源协议
 
 - **仓库地址：** https://github.com/pygmalion-y/typeface-kit
-- **参与贡献：** [CONTRIBUTING.md](./CONTRIBUTING.md) · **更新日志：** [CHANGELOG.md](./CHANGELOG.md) · **安全策略：** [SECURITY.md](./SECURITY.md)
+- **参与贡献：** [CONTRIBUTING.zh-CN.md](./CONTRIBUTING.zh-CN.md) · **更新日志：** [CHANGELOG.zh-CN.md](./CHANGELOG.zh-CN.md) · **安全策略：** [SECURITY.zh-CN.md](./SECURITY.zh-CN.md)
 - **开源协议：** [MIT](./LICENSE) © [Yang Shichao](https://pygmalion.xyz)

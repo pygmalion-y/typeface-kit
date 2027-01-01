@@ -71,10 +71,13 @@ export const DEFAULT_SPECIMEN_FEATURE_GROUPS: readonly SpecimenFeatureGroup[] = 
   },
 ];
 
+export const DEFAULT_WATERFALL_SIZES: readonly number[] = [72, 56, 42, 32, 24, 18, 14, 12];
+
 export const SPECIMEN_SIZE_BOUNDS = {
   word: { min: 12, max: 800, floorMax: 160, widthRatio: 0.5 },
   phrase: { min: 8, max: 320, floorMax: 80, widthRatio: 0.22 },
   paragraph: { min: 6, max: 80, floorMax: 36, widthRatio: 0.06 },
+  waterfall: { min: 8, max: 160, floorMax: 72, widthRatio: 0.12 },
 } as const;
 
 export const SPECIMEN_LINE_HEIGHT_BOUNDS = {

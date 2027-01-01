@@ -251,16 +251,20 @@ sp.destroy();
 `<Specimen />` and `<type-specimen>` support layout presets, granular toolbar composition, Light DOM slots, multi-specimen sync, URL state persistence, and an imperative API:
 
 - **Chrome & density** — Set `chrome` to `'visible'` (default), `'shy'` (hover/focus reveal), `'floating'` (sticky bottom bar), or `'none'` (headless), and `density` to `'comfortable'` or `'compact'`.
-- **Granular toolbar controls & ordering** — Toggle any built-in control independently via `toolbar` (`weight`, `size`, `lineHeight`, `letterSpacing`, `align`, `columns`, `openType`, `swatches`, `presets`, `syncToggle`, `mobileDrawer`), and reorder toolbar groups via `toolbar.order` (`['openType', 'layout', 'metrics', 'swatches', 'presets']`). Click any numeric slider readout to type an exact value.
+- **Granular toolbar controls & ordering** — Toggle any built-in control independently via `toolbar` (`weight`, `size`, `lineHeight`, `letterSpacing`, `align`, `columns`, `openType`, `instances`, `axes`, `animateAxes`, `textCase`, `kerning`, `swatches`, `presets`, `syncToggle`, `mobileDrawer`), and reorder toolbar groups via `toolbar.order` (`['instances', 'openType', 'layout', 'metrics', 'swatches', 'presets']`). Click any numeric slider readout to type an exact value.
+- **Waterfall mode & pro typography controls** — Use `mode="waterfall"` (with optional `waterfallSizes`, default `[72, 56, 42, 32, 24, 18, 14, 12]`) to edit once and update every size row in lockstep; pick `fvar`/`STAT` `namedInstances` (`toolbar.instances`), toggle **Auto `opsz`** (`font-optical-sizing: auto` vs. manual `"opsz"`), cycle text case (`toolbar.textCase`: `Aa` / `AA` / `Ab` / `aa`), toggle optical kerning (`toolbar.kerning`), and play/pause smooth ping-pong variable-axis animations (`toolbar.animateAxes`).
 - **Light DOM slots** — Inject custom buttons, badges, or captions via `toolbar-start`, `toolbar-end`, and `after-editor` slots in Astro `<Specimen />` (shared across blocks or overridden per block with `toolbar-start-0`, `toolbar-end-1`, `after-editor-0`, etc.), React `children`, Vue default slots, or `<div data-slot="toolbar-end">` inside `<type-specimen>`.
-- **Multi-specimen sync & shareable URLs** — Give multiple specimens the same `syncGroup` (and optional `syncFields`) to broadcast live edits across testers, or enable `syncUrl: 'hash' | 'query'` for shareable specimen links.
-- **Imperative API** — Call `el.getState()`, `el.setState(patch)`, `el.setText(text)`, `el.setAxis(tag, value)`, `el.toggleFeature(tag)`, `el.setSwatch(swatch)`, `el.reset()`, and `el.getCss()` directly on `<type-specimen>`, via React `ref` / `elementRef` (`forwardRef`), or via Vue template `ref` (`expose`).
+- **Multi-specimen sync & shareable URLs** — Give multiple specimens the same `syncGroup` (and optional `syncFields`, including `textCase` and `kerning`) to broadcast live edits across testers, or enable `syncUrl: 'hash' | 'query'` for shareable specimen links.
+- **Imperative API** — Call `el.getState()`, `el.setState(patch)`, `el.setText(text)`, `el.setAxis(tag, value)`, `el.setInstance(name)`, `el.setTextCase(mode)`, `el.setKerning(enabled)`, `el.setAutoOpsz(enabled)`, `el.toggleAxisAnimation(tag, playing?)`, `el.stopAllAnimations()`, `el.toggleFeature(tag)`, `el.setSwatch(swatch)`, `el.reset()`, and `el.getCss()` directly on `<type-specimen>`, via React `ref` / `elementRef` (`forwardRef`), or via Vue template `ref` (`expose`).
 
-`<GlyphsInspector />` and `<glyph-inspector>` now match the same customization ergonomics:
+`<GlyphsInspector />` and `<glyph-inspector>` now match the same customization ergonomics and add pro outline inspection tools:
 
 - **Container-query responsive layouts & density** — Responds automatically to container width (`@container tf-gi`, not just viewport width), supports `layout` (`'split' | 'split-reverse' | 'stacked'`) and `density` (`'comfortable' | 'compact'`), and exposes layout tokens (`--tf-gi-layout-columns`, `--tf-gi-grid-cols`, `--tf-gi-canvas-height`, plus `-md` / `-sm` / `-reverse` / `-stacked` variants).
+- **Zoom, pan & contour inspection overlays** — Zoom from `100%` to `800%` via buttons, `Ctrl`/`⌘` + scroll wheel, or double-click (drag to pan smoothly while zoomed; horizontal axis-scrub stays active at `100%`). When outlines are enabled, toggle Bounding Box (`showBbox`, `W × H` dashed ink bounds) and Contour Direction (`showDirection`, winding chevron at contour start), and hover any node for live `(x, y)` font-unit coordinates.
+- **Protection-aware Copy / Export menu** — Click the Unicode tag to copy the character, or open the copy menu next to it for `char`, `unicode` (`U+XXXX`), `html` (`&#x...;`), and `css` (`\XXXX`) escapes. `svg-path` and standalone `<svg>` markup exports are included **only** when `protection.enabled` is false (`direct` mode) and strictly suppressed in `prebaked-json` / `endpoint` modes.
+- **Multi-token search, category tabs & named instances** — Search matches character, label, Unicode code point (with or without `U+`), category name, OpenType feature tags, and `locl` language tags. Pass `categoryTabs` for quick-filter category chips and `namedInstances` (auto-extracted from `fvar`/`STAT` in Astro) for preset coordinate switching.
 - **Light DOM slots** — Inject custom UI into `toolbar-start`, `toolbar-end`, `canvas-actions`, `before-grid`, and `after-grid` slots (preserved across standalone re-renders and reconciled safely in React/Vue).
-- **Imperative API & non-destructive patching** — Call `getState()`, `selectGlyph(charOrKey, options?)`, `setWeight(token)`, `setAxis(tag, value)`, `setAxes(coords)`, `toggleOutlines(enabled?)`, and `setSearch(query)` directly on `<glyph-inspector>` or via Vue `expose`. Updates to `layout`, `density`, `fontFamily`, and `selectedWeight` patch live state without tearing down the DOM or re-fetching fonts.
+- **Imperative API & non-destructive patching** — Call `getState()`, `selectGlyph(charOrKey, options?)`, `setWeight(token)`, `setAxis(tag, value)`, `setAxes(coords)`, `setInstance(name)`, `toggleOutlines(enabled?)`, `setOverlays({ bbox, direction })`, `setZoom(zoom)`, `resetView()`, `setSearch(query)`, `setCategory(name)`, `copyGlyph(format?)`, and `getGlyphSvg()` (returns `null` when protected) directly on `<glyph-inspector>` or via Vue `expose`. Updates to `layout`, `density`, `fontFamily`, and `selectedWeight` patch live state without tearing down the DOM or re-fetching fonts.
 
 ```html
 <type-specimen
@@ -282,7 +286,7 @@ Both elements emit bubbling, Shadow-DOM-composed `CustomEvent`s (`tf-change` inc
 | Element | Events |
 | --- | --- |
 | `<type-specimen>` | `tf-ready`, `tf-change`, `tf-copy-css` |
-| `<glyph-inspector>` | `tf-ready`, `tf-glyph-select`, `tf-axis-change`, `tf-outline-toggle`, `tf-font-load`, `tf-font-error` |
+| `<glyph-inspector>` | `tf-ready`, `tf-glyph-select`, `tf-axis-change`, `tf-outline-toggle`, `tf-glyph-copy`, `tf-font-load`, `tf-font-error` |
 
 ## Styling, CSS Layers & Dark Mode
 
@@ -333,7 +337,7 @@ import '@pygmalion-y/typeface-kit/styles/shadcn.css';
 
 ### `data-part` Selectors & Host Class Hooks
 
-Every major internal element emits a stable `data-part` attribute (e.g., `[data-part="toolbar"]`, `[data-part="toolbar-metrics"]`, `[data-part="editor"]`, `[data-part="canvas-wrapper"]`, `[data-part="grid"]`, `[data-part="cell"]`, and `[data-part="slot-*"]`). Pass `classNames?: KitControlClassNames` to map dropdowns, toggles, toolbars, sliders, button groups, swatches, presets, editors, canvas wrappers, search inputs, grids, and glyph cells directly onto your own design-system classes.
+Every major internal element emits a stable `data-part` attribute (e.g., `[data-part="toolbar"]`, `[data-part="toolbar-metrics"]`, `[data-part="editor"]`, `[data-part="instances"]`, `[data-part="canvas-wrapper"]`, `[data-part="canvas-bar"]`, `[data-part="zoom-controls"]`, `[data-part="copy-menu"]`, `[data-part="category-tabs"]`, `[data-part="grid"]`, `[data-part="cell"]`, and `[data-part="slot-*"]`). Pass `classNames?: KitControlClassNames` to map dropdowns, toggles, toolbars, sliders, button groups, swatches, presets, instances, editors, waterfall rows, canvas wrappers, canvas bars, zoom controls, copy menus, category tabs, search inputs, grids, and glyph cells directly onto your own design-system classes.
 
 ## Localization (i18n)
 

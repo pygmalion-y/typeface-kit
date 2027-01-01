@@ -13,7 +13,19 @@ describe('standalone Web Components & compiled dist/ artifacts', () => {
     try {
       const { TypefaceSpecimenElement, GlyphInspectorElement } = await import('../elements');
       expect(TypefaceSpecimenElement.observedAttributes).toEqual(
-        expect.arrayContaining(['font-family', 'text', 'mode', 'weight', 'align', 'columns', 'features']),
+        expect.arrayContaining([
+          'font-family',
+          'text',
+          'mode',
+          'weight',
+          'align',
+          'columns',
+          'features',
+          'text-case',
+          'kerning',
+          'auto-opsz',
+          'waterfall-sizes',
+        ]),
       );
       expect(GlyphInspectorElement.observedAttributes).toEqual(
         expect.arrayContaining([

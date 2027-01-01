@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { formatGlyphCopyValue, isSvgExportAllowed } from '../lib/glyph-copy';
+import { matchesGlyphSearch } from '../lib/glyph-search';
 import {
   isGlyphInspectorCompactWidth,
   isGlyphInspectorStackedLayout,
 } from '../scripts/glyph-inspector/constants';
 import { resolveSpecimen, resolveSpecimenToolbarOrder } from '../lib/specimen-config';
+import { clampOpticalSize, nextSpecimenTextCase, samplePingPongAxisValue } from '../lib/specimen-editor';
+import { DEFAULT_WATERFALL_SIZES } from '../lib/specimen-presets';
 import {
   specimenChromeModeSchema,
   specimenDensitySchema,
@@ -35,6 +40,9 @@ function makeSnapshot(text: string): SpecimenStateSnapshot {
     lang: '',
     dir: 'ltr',
     writingMode: 'horizontal-tb',
+    textCase: 'none',
+    kerning: true,
+    autoOpsz: false,
     inverted: false,
     swatch: null,
     axes: {},
@@ -231,16 +239,80 @@ describe('v0.2 customization schema, resolution, labels, and sync runtime', () =
     const defaultOrder = resolveSpecimenToolbarOrder();
     expect(defaultOrder.custom).toBe(false);
     expect(defaultOrder.chromeFirst).toBe(false);
-    expect(defaultOrder.chrome).toEqual({ presets: 0, swatches: 1, layout: 2, openType: 3 });
+    expect(defaultOrder.chrome).toEqual({ instances: 0, presets: 1, swatches: 2, layout: 3, openType: 4 });
 
     const custom = resolveSpecimenToolbarOrder(['openType', 'layout', 'metrics', 'swatches']);
     expect(custom.custom).toBe(true);
     expect(custom.chromeFirst).toBe(true);
-    expect(custom.chrome).toEqual({ openType: 0, layout: 1, swatches: 2, presets: 3 });
+    expect(custom.chrome).toEqual({ openType: 0, layout: 1, swatches: 2, instances: 3, presets: 4 });
 
     const metricsFirst = resolveSpecimenToolbarOrder(['metrics', 'openType', 'presets']);
     expect(metricsFirst.chromeFirst).toBe(false);
-    expect(metricsFirst.chrome).toEqual({ openType: 0, presets: 1, swatches: 2, layout: 3 });
+    expect(metricsFirst.chrome).toEqual({ openType: 0, presets: 1, instances: 2, swatches: 3, layout: 4 });
+  });
+
+  it('supports Step 3A waterfall mode, namedInstances, auto opsz, text case, kerning, and axis animation helpers', () => {
+    expect(clampOpticalSize(200, 12, 96)).toBe(96);
+    expect(clampOpticalSize(6, 12, 96)).toBe(12);
+    expect(clampOpticalSize(24.37, 12, 96)).toBe(24.4);
+    expect(clampOpticalSize(Number.NaN, 12, 96)).toBe(12);
+
+    expect(nextSpecimenTextCase('none')).toBe('uppercase');
+    expect(nextSpecimenTextCase('uppercase')).toBe('capitalize');
+    expect(nextSpecimenTextCase('capitalize')).toBe('lowercase');
+    expect(nextSpecimenTextCase('lowercase')).toBe('none');
+
+    expect(samplePingPongAxisValue(100, 900, 0, 3200, 1)).toBe(100);
+    expect(samplePingPongAxisValue(100, 900, 1600, 3200, 1)).toBe(900);
+    expect(samplePingPongAxisValue(100, 900, 3200, 3200, 1)).toBe(100);
+    expect(samplePingPongAxisValue(100, 900, 800, 3200, 50)).toBe(500);
+
+    const parsed = specimenSectionSchema.parse({
+      type: 'specimen',
+      placeholder: 'Hello',
+      toolbar: { instances: true, textCase: true, kerning: true, animateAxes: true },
+      playgrounds: [{ mode: 'waterfall', text: 'Sphinx', waterfallSizes: [64, 32, 16], textCase: 'uppercase', kerning: false }],
+    });
+    expect(parsed.playgrounds?.[0]?.mode).toBe('waterfall');
+
+    const resolved = resolveSpecimen(
+      {
+        placeholder: 'Hello',
+        playgrounds: [
+          { mode: 'waterfall', text: 'Ramp' },
+          { mode: 'phrase', text: 'Custom opsz', axes: { opsz: 24 }, textCase: 'capitalize', kerning: false },
+          { mode: 'phrase', text: 'Auto opsz', autoOpsz: true },
+        ],
+      },
+      {
+        availableAxes: [
+          { tag: 'wght', label: 'Weight', min: 100, max: 900, default: 400, step: 1 },
+          { tag: 'opsz', label: 'Optical Size', min: 12, max: 96, default: 36, step: 1 },
+        ],
+        namedInstances: [{ name: 'Display Bold', coordinates: { wght: 700, opsz: 72 } }],
+      },
+    );
+    expect(resolved.namedInstances).toEqual([{ name: 'Display Bold', coordinates: { wght: 700, opsz: 72 } }]);
+    expect(resolved.blocks[0]?.mode).toBe('waterfall');
+    expect(resolved.blocks[0]?.waterfallSizes).toEqual([...DEFAULT_WATERFALL_SIZES]);
+    expect(resolved.blocks[0]?.fit.enabled).toBe(false);
+    expect(resolved.blocks[0]?.autoOpsz).toBe(true);
+    expect(resolved.blocks[1]?.autoOpsz).toBe(false);
+    expect(resolved.blocks[1]?.textCase).toBe('capitalize');
+    expect(resolved.blocks[1]?.kerning).toBe(false);
+    expect(resolved.blocks[2]?.autoOpsz).toBe(true);
+
+    const blockAstro = readFileSync(path.resolve(import.meta.dirname, '..', 'components', 'SpecimenBlock.astro'), 'utf8');
+    for (const marker of [
+      'data-part="waterfall"',
+      'data-part="instances"',
+      'data-role="case-toggle"',
+      'data-role="kerning-toggle"',
+      'data-role="opsz-auto"',
+      'data-role="axis-play"',
+    ]) {
+      expect(blockAstro).toContain(marker);
+    }
   });
 
   it('ships layered theme presets, colorless headless.css, and data-part hooks across SSR templates', () => {
@@ -285,6 +357,92 @@ describe('v0.2 customization schema, resolution, labels, and sync runtime', () =
       'data-toolbar-order=',
     ]) {
       expect(blockAstro).toContain(part);
+    }
+  });
+
+  it('formats glyph copy escapes and strictly gates SVG export behind direct mode', () => {
+    const drawable = {
+      advanceWidth: 600,
+      xMin: 20,
+      xMax: 580,
+      yMin: 0,
+      yMax: 700,
+      commands: [
+        { type: 'M' as const, x: 20, y: 0 },
+        { type: 'L' as const, x: 580, y: 0 },
+        { type: 'L' as const, x: 580, y: 700 },
+        { type: 'Z' as const },
+      ],
+    };
+    const metrics = { ascender: 800, descender: -200, unitsPerEm: 1000 };
+
+    expect(isSvgExportAllowed('direct')).toBe(true);
+    expect(isSvgExportAllowed('prebaked-json')).toBe(false);
+    expect(isSvgExportAllowed('endpoint')).toBe(false);
+
+    expect(formatGlyphCopyValue('char', { label: 'a', key: 'a', protectionMode: 'endpoint', drawable, metrics })).toBe('a');
+    expect(formatGlyphCopyValue('unicode', { label: 'a', key: 'a', protectionMode: 'prebaked-json', drawable, metrics })).toBe('U+0061');
+    expect(formatGlyphCopyValue('html', { label: 'é', key: 'é', protectionMode: 'endpoint', drawable, metrics })).toBe('&#x00E9;');
+    expect(formatGlyphCopyValue('css', { label: 'a', key: 'a', protectionMode: 'prebaked-json', drawable, metrics })).toBe('\\0061');
+
+    // SVG export works only in direct mode.
+    expect(formatGlyphCopyValue('svg-path', { label: 'a', key: 'a', protectionMode: 'direct', drawable, metrics })).toContain('M20 ');
+    expect(formatGlyphCopyValue('svg', { label: 'a', key: 'a', protectionMode: 'direct', drawable, metrics })).toContain('<svg ');
+    expect(formatGlyphCopyValue('svg-path', { label: 'a', key: 'a', protectionMode: 'prebaked-json', drawable, metrics })).toBeNull();
+    expect(formatGlyphCopyValue('svg', { label: 'a', key: 'a', protectionMode: 'prebaked-json', drawable, metrics })).toBeNull();
+    expect(formatGlyphCopyValue('svg-path', { label: 'a', key: 'a', protectionMode: 'endpoint', drawable, metrics })).toBeNull();
+    expect(formatGlyphCopyValue('svg', { label: 'a', key: 'a', protectionMode: 'endpoint', drawable, metrics })).toBeNull();
+  });
+
+  it('matches multi-token glyph search queries across Unicode, category, feature, and lang', () => {
+    const candidate = {
+      char: 'a.smcp',
+      text: 'a',
+      unicode: 'U+0061',
+      category: 'Small Caps',
+      features: '"smcp" 1',
+      lang: 'TRK',
+    };
+    expect(matchesGlyphSearch(candidate, '')).toBe(true);
+    expect(matchesGlyphSearch(candidate, '0061')).toBe(true);
+    expect(matchesGlyphSearch(candidate, 'smcp trk')).toBe(true);
+    expect(matchesGlyphSearch(candidate, 'small 0061')).toBe(true);
+    expect(matchesGlyphSearch(candidate, 'onum')).toBe(false);
+  });
+
+  it('gates SVG copy menu items and exposes Step 3B data-part hooks in SSR and standalone renderer', () => {
+    const srcDir = path.resolve(import.meta.dirname, '..');
+    const giAstro = readFileSync(path.join(srcDir, 'components', 'GlyphsInspector.astro'), 'utf8');
+    const giRender = readFileSync(path.join(srcDir, 'scripts', 'glyph-inspector', 'render.ts'), 'utf8');
+    for (const part of ['canvas-bar', 'zoom-controls', 'copy-menu', 'category-tabs', 'instances']) {
+      expect(giAstro).toContain(`data-part="${part}"`);
+      expect(giRender).toContain(`dataset.part = '${part}'`);
+    }
+    expect(giAstro).toContain('isSvgExportAllowed(protectionMode)');
+    expect(giRender).toContain('isSvgExportAllowed(protectionMode)');
+  });
+
+  it('maintains Simplified Chinese twins and bidirectional links for every documentation file', () => {
+    const repoRoot = path.resolve(import.meta.dirname, '../..');
+    const pairs = [
+      ['README.md', 'README.zh-CN.md'],
+      ['CHANGELOG.md', 'CHANGELOG.zh-CN.md'],
+      ['CONTRIBUTING.md', 'CONTRIBUTING.zh-CN.md'],
+      ['SECURITY.md', 'SECURITY.zh-CN.md'],
+      ['fixtures/fonts/README.md', 'fixtures/fonts/README.zh-CN.md'],
+    ] as const;
+
+    for (const [enRel, zhRel] of pairs) {
+      const enPath = path.join(repoRoot, enRel);
+      const zhPath = path.join(repoRoot, zhRel);
+      expect(existsSync(enPath)).toBe(true);
+      expect(existsSync(zhPath)).toBe(true);
+      const enText = readFileSync(enPath, 'utf8');
+      const zhText = readFileSync(zhPath, 'utf8');
+      const enBase = path.basename(enRel);
+      const zhBase = path.basename(zhRel);
+      expect(enText).toContain(`./${zhBase}`);
+      expect(zhText).toContain(`./${enBase}`);
     }
   });
 });

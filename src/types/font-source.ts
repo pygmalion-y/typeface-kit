@@ -17,6 +17,11 @@ export interface VariableAxisConfig {
   dragStep?: number;
 }
 
+export interface FontNamedInstance {
+  name: string;
+  coordinates: Record<string, number>;
+}
+
 export interface TypefaceFontFace {
   /** Unique identifier within a family (e.g. `roman`, `italic`, `700-condensed`). */
   id: string;
@@ -37,6 +42,8 @@ export interface TypefaceFontSource {
   faces: readonly TypefaceFontFace[];
   /** Optional explicit variable axes; build-time helpers auto-infer from `fvar` when omitted. */
   axes?: readonly VariableAxisConfig[];
+  /** Optional `fvar` / `STAT` named instances; build-time helpers auto-infer when omitted. */
+  namedInstances?: readonly FontNamedInstance[];
 }
 
 export interface AstroFontDataSrc {

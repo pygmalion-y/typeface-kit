@@ -9,14 +9,17 @@ import {
   parseOpenTypeTagsFromDataAttribute,
 } from '../../lib/opentype-feature-settings';
 import {
+  clampOpticalSize,
   formatFontVariationSettings,
+  nextSpecimenTextCase,
   resolveEditorWhiteSpace,
   resolveInitialOpenTypeState,
   resolveResponsiveSizeBounds,
+  samplePingPongAxisValue,
   toggleOpenTypeFeature,
   type OpenTypeFeatureState,
 } from '../../lib/specimen-editor';
-import type { SpecimenSyncField, SpecimenUrlSyncMode } from '../../lib/specimen-schema';
+import type { SpecimenSyncField, SpecimenTextCase, SpecimenUrlSyncMode } from '../../lib/specimen-schema';
 import {
   emitKitEvent,
   type SpecimenChangeSource,
@@ -47,6 +50,12 @@ export interface SpecimenControllerHandle {
   setAxis(tag: string, value: number, source?: SpecimenChangeSource): void;
   toggleFeature(tag: string, enabled?: boolean, source?: SpecimenChangeSource): void;
   setSwatch(swatch: SpecimenSwatchValue | number | null, source?: SpecimenChangeSource): void;
+  setInstance(name: string, source?: SpecimenChangeSource): boolean;
+  setTextCase(textCase: SpecimenTextCase, source?: SpecimenChangeSource): void;
+  setKerning(enabled: boolean, source?: SpecimenChangeSource): void;
+  setAutoOpsz(enabled: boolean, source?: SpecimenChangeSource): void;
+  toggleAxisAnimation(tag: string, playing?: boolean): void;
+  stopAllAnimations(): void;
   reset(source?: SpecimenChangeSource): void;
   getCss(): string;
 }
@@ -62,6 +71,9 @@ interface SpecimenState {
   lang: string;
   dir: 'ltr' | 'rtl' | 'auto';
   writingMode: 'horizontal-tb' | 'vertical-rl';
+  textCase: SpecimenTextCase;
+  kerning: boolean;
+  autoOpsz: boolean;
   inverted: boolean;
   swatch: SpecimenSwatchValue | null;
   axes: Record<string, number>;
@@ -93,8 +105,19 @@ const VALID_SYNC_FIELDS = new Set<SpecimenSyncField>([
   'axes',
   'features',
   'align',
+  'textCase',
+  'kerning',
   'theme',
 ]);
+
+const AXIS_ANIMATION_PERIOD_MS = 3200;
+
+function caseBadgeFor(textCase: SpecimenTextCase): string {
+  if (textCase === 'uppercase') return 'AA';
+  if (textCase === 'lowercase') return 'aa';
+  if (textCase === 'capitalize') return 'Ab';
+  return 'Aa';
+}
 
 const role = <T extends Element = HTMLElement>(host: Element, name: string): T | null =>
   host.querySelector<T>(`[data-role="${name}"]`);
@@ -122,9 +145,16 @@ function readUrlParams(mode: SpecimenUrlSyncMode): URLSearchParams | null {
 
 class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
   readonly editor: HTMLElement;
+  private readonly styleHost: HTMLElement;
+  private readonly waterfallEl: HTMLElement | null;
+  private readonly waterfallSamples: HTMLElement[];
   private readonly ac = new AbortController();
   private readonly config: SpecimenConfig;
   private readonly state: SpecimenState;
+  private readonly hasOpszAxis: boolean;
+  private readonly opszRange: { min: number; max: number } | null;
+  private readonly animatingAxes = new Map<string, { min: number; max: number; step: number; startTime: number }>();
+  private animRaf = 0;
   private disposed = false;
   private syncEnabled = true;
 
@@ -137,6 +167,11 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
   private readonly alignButtons: Record<Align, HTMLElement | null>;
   private readonly columnButtons: Array<HTMLElement | null>;
   private readonly axisInputs: HTMLInputElement[];
+  private readonly axisPlayButtons: HTMLButtonElement[];
+  private readonly opszAutoBtn: HTMLButtonElement | null;
+  private readonly instanceSelect: HTMLSelectElement | null;
+  private readonly caseBtn: HTMLButtonElement | null;
+  private readonly kerningBtn: HTMLButtonElement | null;
   private readonly swatchButtons: HTMLButtonElement[];
   private readonly presetSelect: HTMLSelectElement | null;
   private readonly syncToggleBtn: HTMLButtonElement | null;
@@ -163,6 +198,9 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       throw new Error('<type-specimen> is missing its [data-editor] element');
     }
     this.editor = editor;
+    this.waterfallEl = role<HTMLElement>(host, 'waterfall');
+    this.waterfallSamples = Array.from(host.querySelectorAll<HTMLElement>('[data-waterfall-sample]'));
+    this.styleHost = this.waterfallEl ?? this.editor;
     this.sizeInput = role<HTMLInputElement>(host, 'size');
     this.lhInput = role<HTMLInputElement>(host, 'lh');
     this.lsInput = role<HTMLInputElement>(host, 'ls');
@@ -176,6 +214,11 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     };
     this.columnButtons = [role(host, 'col-1'), role(host, 'col-2'), role(host, 'col-3')];
     this.axisInputs = Array.from(host.querySelectorAll<HTMLInputElement>('[data-role="axis"]'));
+    this.axisPlayButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-role="axis-play"]'));
+    this.opszAutoBtn = role<HTMLButtonElement>(host, 'opsz-auto');
+    this.instanceSelect = role<HTMLSelectElement>(host, 'instance-select');
+    this.caseBtn = role<HTMLButtonElement>(host, 'case-toggle');
+    this.kerningBtn = role<HTMLButtonElement>(host, 'kerning-toggle');
     this.swatchButtons = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-role="swatch"]'));
     this.presetSelect = role<HTMLSelectElement>(host, 'preset-select');
     this.syncToggleBtn = role<HTMLButtonElement>(host, 'sync-toggle');
@@ -230,7 +273,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     const authoredDisabled = parseOpenTypeTagsFromDataAttribute(ds.otOffTags ?? '');
     const authoredEnabledFeatures = new Set(authoredEnabled);
     const initialFontFeatureSettings =
-      editor.style.getPropertyValue('--tf-editor-font-feature-settings').trim() || 'normal';
+      this.styleHost.style.getPropertyValue('--tf-editor-font-feature-settings').trim() || 'normal';
     const initialFeatures = resolveInitialOpenTypeState({
       authoredEnabled,
       authoredDisabled,
@@ -240,20 +283,28 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     const initialWeightToken = ds.weight ?? '400';
     const parsedInitial = parseVariableFontStyleToken(initialWeightToken, { fallbackNumericWeight: '400' });
     const initialFontWeight =
-      editor.style.getPropertyValue('--tf-editor-font-weight').trim() || parsedInitial.weight;
-    const inlineFontStyle = editor.style.getPropertyValue('--tf-editor-font-style').trim();
+      this.styleHost.style.getPropertyValue('--tf-editor-font-weight').trim() || parsedInitial.weight;
+    const inlineFontStyle = this.styleHost.style.getPropertyValue('--tf-editor-font-style').trim();
     const initialFontStyle: 'normal' | 'italic' =
       inlineFontStyle === 'italic' || (inlineFontStyle === '' && parsedInitial.italic) ? 'italic' : 'normal';
     const initialLang = ds.initialLang ?? editor.lang ?? '';
     const initialAlign: Align =
       ds.align === 'center' ? 'center' : ds.align === 'right' ? 'right' : 'left';
     const initialDir: 'ltr' | 'rtl' | 'auto' =
-      editor.getAttribute('dir') === 'rtl' ? 'rtl' : editor.getAttribute('dir') === 'auto' ? 'auto' : 'ltr';
+      this.styleHost.getAttribute('dir') === 'rtl'
+        ? 'rtl'
+        : this.styleHost.getAttribute('dir') === 'auto'
+          ? 'auto'
+          : 'ltr';
     const initialWritingMode: 'horizontal-tb' | 'vertical-rl' =
       ds.writingMode === 'vertical-rl' ? 'vertical-rl' : 'horizontal-tb';
+    const rawCase = this.styleHost.style.getPropertyValue('--tf-editor-text-transform').trim();
+    const initialTextCase: SpecimenTextCase =
+      rawCase === 'uppercase' || rawCase === 'lowercase' || rawCase === 'capitalize' ? rawCase : 'none';
+    const initialKerning = this.styleHost.style.getPropertyValue('--tf-editor-font-kerning').trim() !== 'none';
 
     const axes: Record<string, number> = {};
-    const initialFvs = editor.style.getPropertyValue('--tf-editor-font-variation-settings').trim();
+    const initialFvs = this.styleHost.style.getPropertyValue('--tf-editor-font-variation-settings').trim();
     if (initialFvs && initialFvs !== 'normal') {
       for (const match of initialFvs.matchAll(/["']([A-Za-z0-9]{4})["']\s+(-?(?:\d+\.?\d*|\.\d+))/gu)) {
         const tag = match[1];
@@ -267,8 +318,15 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       if (tag && Number.isFinite(val)) axes[tag] = val;
     }
 
+    const opszInput = this.axisInputs.find((i) => i.dataset.axisTag?.trim() === 'opsz') ?? null;
+    this.hasOpszAxis = Boolean(opszInput || 'opsz' in axes);
+    this.opszRange = opszInput
+      ? { min: finite(Number(opszInput.min), 6), max: finite(Number(opszInput.max), 144) }
+      : null;
+    const initialAutoOpsz = this.hasOpszAxis && ds.autoOpsz === 'true';
+
     const initialLineHeight = finite(
-      Number(this.lhInput?.value ?? editor.style.getPropertyValue('--tf-editor-line-height')),
+      Number(this.lhInput?.value ?? this.styleHost.style.getPropertyValue('--tf-editor-line-height')),
       1.3,
     );
 
@@ -283,6 +341,9 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       lang: initialLang,
       dir: initialDir,
       writingMode: initialWritingMode,
+      textCase: initialTextCase,
+      kerning: initialKerning,
+      autoOpsz: initialAutoOpsz,
       inverted: host.getAttribute('data-inverted') === 'true',
       swatch: null,
       axes,
@@ -307,7 +368,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       trigger: role(host, 'ot-trigger'),
       panel: role(host, 'ot-panel'),
       template: otTemplate,
-      editor,
+      editor: this.styleHost,
       signal: this.ac.signal,
       initialFeatures,
       authoredEnabledFeatures,
@@ -338,6 +399,12 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     for (const input of this.axisInputs) syncRangeProgress(input);
     this.hydrateFromUrl();
     this.renderSize();
+    this.renderAxes();
+    this.syncInstanceSelect();
+    if (this.hasOpszAxis && this.state.autoOpsz && this.config.mode !== 'waterfall') {
+      const computedPx = parseFloat(getComputedStyle(this.editor).fontSize);
+      if (Number.isFinite(computedPx)) this.syncAutoOpszDisplay(computedPx);
+    }
     this.queueFit();
     registerSpecimenBlock(this.host, this);
     emitKitEvent(this.host, 'tf-ready', {
@@ -352,6 +419,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.stopAllAnimations();
     if (this.copyTimer) window.clearTimeout(this.copyTimer);
     if (this.urlSyncTimer) window.clearTimeout(this.urlSyncTimer);
     this.ac.abort();
@@ -384,6 +452,9 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       lang: this.state.lang,
       dir: this.state.dir,
       writingMode: this.state.writingMode,
+      textCase: this.state.textCase,
+      kerning: this.state.kerning,
+      autoOpsz: this.state.autoOpsz,
       inverted: this.state.inverted,
       swatch: this.state.swatch ? { ...this.state.swatch } : null,
       axes: { ...this.state.axes },
@@ -399,6 +470,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
 
     if (patch.text !== undefined && patch.text !== (this.editor.textContent ?? '')) {
       this.editor.textContent = patch.text;
+      this.syncWaterfallText();
       needsFit = true;
       changed = true;
     }
@@ -467,6 +539,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     }
     if (patch.dir !== undefined && patch.dir !== this.state.dir) {
       this.state.dir = patch.dir;
+      this.styleHost.setAttribute('dir', this.state.dir);
       this.editor.setAttribute('dir', this.state.dir);
       this.dirBtn?.setAttribute('aria-pressed', String(this.state.dir === 'rtl'));
       changed = true;
@@ -474,9 +547,31 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     if (patch.writingMode !== undefined && patch.writingMode !== this.state.writingMode) {
       this.state.writingMode = patch.writingMode;
       this.editor.dataset.writingMode = this.state.writingMode;
-      this.editor.style.setProperty('--tf-editor-writing-mode', this.state.writingMode);
+      this.styleHost.style.setProperty('--tf-editor-writing-mode', this.state.writingMode);
       this.writingModeBtn?.setAttribute('aria-pressed', String(this.state.writingMode === 'vertical-rl'));
       needsFit = true;
+      changed = true;
+    }
+    if (patch.textCase !== undefined && patch.textCase !== this.state.textCase) {
+      this.state.textCase = patch.textCase;
+      this.renderTextCase();
+      needsFit = true;
+      changed = true;
+    }
+    if (patch.kerning !== undefined && patch.kerning !== this.state.kerning) {
+      this.state.kerning = patch.kerning;
+      this.renderKerning();
+      needsFit = true;
+      changed = true;
+    }
+    if (patch.autoOpsz !== undefined && this.hasOpszAxis && patch.autoOpsz !== this.state.autoOpsz) {
+      this.state.autoOpsz = patch.autoOpsz;
+      this.editor.dataset.autoOpsz = String(this.state.autoOpsz);
+      if (this.state.autoOpsz && this.config.mode !== 'waterfall') {
+        const px = this.state.size ?? parseFloat(getComputedStyle(this.editor).fontSize);
+        if (Number.isFinite(px)) this.syncAutoOpszDisplay(px);
+      }
+      this.renderAxes();
       changed = true;
     }
     if (patch.inverted !== undefined && patch.inverted !== this.state.inverted) {
@@ -495,6 +590,20 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       this.applySwatchValue(patch.swatch);
       changed = true;
     }
+    if (patch.instance) {
+      const opt = Array.from(this.instanceSelect?.options ?? []).find((o) => o.value === patch.instance);
+      const rawCoords = opt?.dataset.instanceCoords;
+      if (rawCoords) {
+        try {
+          const parsed = JSON.parse(rawCoords) as Record<string, number>;
+          if (parsed && typeof parsed === 'object') {
+            patch = { ...patch, axes: { ...parsed, ...(patch.axes ?? {}) } };
+          }
+        } catch {
+          /* Ignore malformed instance coordinates. */
+        }
+      }
+    }
     if (patch.axes) {
       for (const [tag, rawVal] of Object.entries(patch.axes)) {
         if (!Number.isFinite(rawVal)) continue;
@@ -502,6 +611,10 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
         if (tag === 'wght') {
           this.state.fontWeight = String(Math.round(rawVal));
           this.renderWeight();
+        }
+        if (tag === 'opsz' && patch.autoOpsz !== true && this.hasOpszAxis) {
+          this.state.autoOpsz = false;
+          this.editor.dataset.autoOpsz = 'false';
         }
         const input = this.axisInputs.find((i) => i.dataset.axisTag === tag);
         if (input) {
@@ -514,6 +627,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
         changed = true;
       }
       this.renderAxes();
+      this.syncInstanceSelect();
     }
     if (patch.enabledFeatures !== undefined || patch.disabledFeatures !== undefined) {
       const nextFeatures: OpenTypeFeatureState = {
@@ -569,6 +683,73 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     this.setState({ swatch }, source);
   }
 
+  setInstance(name: string, source: SpecimenChangeSource = 'api'): boolean {
+    if (!this.instanceSelect) return false;
+    const opt = Array.from(this.instanceSelect.options).find((o) => o.value === name);
+    const raw = opt?.dataset.instanceCoords;
+    if (!opt || !raw) return false;
+    try {
+      const coords = JSON.parse(raw) as Record<string, number>;
+      this.stopAllAnimations();
+      this.setState({ axes: coords, ...(this.hasOpszAxis && 'opsz' in coords ? { autoOpsz: false } : {}) }, source);
+      this.instanceSelect.value = name;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  setTextCase(textCase: SpecimenTextCase, source: SpecimenChangeSource = 'api'): void {
+    this.setState({ textCase }, source);
+  }
+
+  setKerning(enabled: boolean, source: SpecimenChangeSource = 'api'): void {
+    this.setState({ kerning: enabled }, source);
+  }
+
+  setAutoOpsz(enabled: boolean, source: SpecimenChangeSource = 'api'): void {
+    if (!this.hasOpszAxis) return;
+    this.setState({ autoOpsz: enabled }, source);
+  }
+
+  toggleAxisAnimation(tag: string, playing?: boolean): void {
+    const clean = tag.trim();
+    if (!clean) return;
+    const isPlaying = this.animatingAxes.has(clean);
+    const next = playing !== undefined ? playing : !isPlaying;
+    if (!next) {
+      this.stopAxisAnimation(clean);
+      return;
+    }
+    const input = this.axisInputs.find((i) => i.dataset.axisTag?.trim() === clean);
+    if (!input) return;
+    const min = finite(Number(input.min), 0);
+    const max = finite(Number(input.max), 100);
+    if (max <= min) return;
+    const step = finite(Number(input.step), 1);
+    const current = finite(this.state.axes[clean] ?? Number(input.value), min);
+    const norm = Math.max(0, Math.min(1, (current - min) / (max - min)));
+    const phaseOffset = (Math.acos(Math.max(-1, Math.min(1, 1 - 2 * norm))) / (Math.PI * 2)) * AXIS_ANIMATION_PERIOD_MS;
+    if (clean === 'opsz' && this.hasOpszAxis && this.state.autoOpsz) {
+      this.state.autoOpsz = false;
+      this.editor.dataset.autoOpsz = 'false';
+    }
+    this.animatingAxes.set(clean, { min, max, step, startTime: performance.now() - phaseOffset });
+    this.syncAxisPlayButtons();
+    if (!this.animRaf) this.stepAxisAnimations();
+  }
+
+  stopAllAnimations(): void {
+    if (this.animRaf) {
+      window.cancelAnimationFrame(this.animRaf);
+      this.animRaf = 0;
+    }
+    if (this.animatingAxes.size > 0) {
+      this.animatingAxes.clear();
+      this.syncAxisPlayButtons();
+    }
+  }
+
   reset(source: SpecimenChangeSource = 'api'): void {
     this.setState({ text: this.config.initialText }, source);
   }
@@ -583,9 +764,15 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       `line-height: ${this.state.lineHeight};`,
       `letter-spacing: ${this.state.letterSpacing}em;`,
     ];
+    if (this.state.textCase !== 'none') lines.push(`text-transform: ${this.state.textCase};`);
+    if (!this.state.kerning) lines.push('font-kerning: none;');
+    if (this.hasOpszAxis) {
+      lines.push(`font-optical-sizing: ${this.state.autoOpsz ? 'auto' : 'none'};`);
+    }
     const ffs = fontFeatureSettingsCssFromTags(this.state.features.enabled, this.state.features.disabled);
     if (ffs !== 'normal') lines.push(`font-feature-settings: ${ffs};`);
-    const fvs = formatFontVariationSettings(this.state.axes);
+    const effectiveAxes = this.effectiveVariationAxes();
+    const fvs = formatFontVariationSettings(effectiveAxes);
     if (fvs !== 'normal') lines.push(`font-variation-settings: ${fvs};`);
     return lines.join('\n');
   }
@@ -601,6 +788,8 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     if (fields.has('lineHeight')) patch.lineHeight = snapshot.lineHeight;
     if (fields.has('letterSpacing')) patch.letterSpacing = snapshot.letterSpacing;
     if (fields.has('align')) patch.align = snapshot.align;
+    if (fields.has('textCase')) patch.textCase = snapshot.textCase;
+    if (fields.has('kerning')) patch.kerning = snapshot.kerning;
     if (fields.has('axes') && Object.keys(snapshot.axes).length > 0) patch.axes = snapshot.axes;
     if (fields.has('features')) {
       patch.enabledFeatures = snapshot.enabledFeatures;
@@ -677,19 +866,49 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
         const tag = input.dataset.axisTag?.trim();
         const val = Number(input.value);
         if (!tag || !Number.isFinite(val)) return;
+        this.stopAxisAnimation(tag);
         this.state.axes[tag] = val;
         syncRangeProgress(input);
         if (tag === 'wght') {
           this.state.fontWeight = String(Math.round(val));
           this.renderWeight();
         }
+        if (tag === 'opsz' && this.hasOpszAxis && this.state.autoOpsz) {
+          this.state.autoOpsz = false;
+          this.editor.dataset.autoOpsz = 'false';
+        }
         const readout = this.host.querySelector<HTMLElement>(`[data-axis-output="${tag}"]`);
         if (readout) readout.textContent = String(Number(val.toFixed(2)));
         this.renderAxes();
+        this.syncInstanceSelect();
         this.queueFit();
         this.emitChange('user');
       });
     }
+
+    for (const btn of this.axisPlayButtons) {
+      on(btn, 'click', () => {
+        const tag = btn.dataset.axisTag?.trim();
+        if (tag) this.toggleAxisAnimation(tag);
+      });
+    }
+
+    on(this.opszAutoBtn, 'click', () => {
+      this.setAutoOpsz(!this.state.autoOpsz, 'user');
+    });
+
+    on(this.instanceSelect, 'change', () => {
+      if (!this.instanceSelect?.value) return;
+      this.setInstance(this.instanceSelect.value, 'user');
+    });
+
+    on(this.caseBtn, 'click', () => {
+      this.setTextCase(nextSpecimenTextCase(this.state.textCase), 'user');
+    });
+
+    on(this.kerningBtn, 'click', () => {
+      this.setKerning(!this.state.kerning, 'user');
+    });
 
     this.swatchButtons.forEach((btn, idx) => {
       on(btn, 'click', () => this.setSwatch(idx, 'user'));
@@ -723,6 +942,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
 
     on(this.dirBtn, 'click', () => {
       this.state.dir = this.state.dir === 'rtl' ? 'ltr' : 'rtl';
+      this.styleHost.setAttribute('dir', this.state.dir);
       this.editor.setAttribute('dir', this.state.dir);
       this.dirBtn?.setAttribute('aria-pressed', String(this.state.dir === 'rtl'));
       this.emitChange('user');
@@ -732,7 +952,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
       this.state.writingMode =
         this.state.writingMode === 'vertical-rl' ? 'horizontal-tb' : 'vertical-rl';
       this.editor.dataset.writingMode = this.state.writingMode;
-      this.editor.style.setProperty('--tf-editor-writing-mode', this.state.writingMode);
+      this.styleHost.style.setProperty('--tf-editor-writing-mode', this.state.writingMode);
       this.writingModeBtn?.setAttribute('aria-pressed', String(this.state.writingMode === 'vertical-rl'));
       this.queueFit();
       this.emitChange('user');
@@ -782,6 +1002,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
 
     bindPlainTextEditor(this.editor, { singleLine: this.config.mode === 'word', signal });
     on(this.editor, 'input', () => {
+      this.syncWaterfallText();
       markSpecimenStackEdited(this.host);
       if (this.config.fit) this.queueFit();
       this.emitChange('user');
@@ -1025,17 +1246,139 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
   }
 
   private renderWeight(): void {
-    this.editor.style.setProperty('--tf-editor-font-weight', this.state.fontWeight);
-    this.editor.style.setProperty('--tf-editor-font-style', this.state.fontStyle);
+    this.styleHost.style.setProperty('--tf-editor-font-weight', this.state.fontWeight);
+    this.styleHost.style.setProperty('--tf-editor-font-style', this.state.fontStyle);
+  }
+
+  private effectiveVariationAxes(): Record<string, number> {
+    if (!this.hasOpszAxis || !this.state.autoOpsz) return this.state.axes;
+    const copy: Record<string, number> = {};
+    for (const [tag, val] of Object.entries(this.state.axes)) {
+      if (tag !== 'opsz') copy[tag] = val;
+    }
+    return copy;
   }
 
   private renderAxes(): void {
-    this.editor.style.setProperty('--tf-editor-font-variation-settings', formatFontVariationSettings(this.state.axes));
+    const effective = this.effectiveVariationAxes();
+    this.styleHost.style.setProperty('--tf-editor-font-variation-settings', formatFontVariationSettings(effective));
+    if (this.hasOpszAxis) {
+      this.styleHost.style.setProperty('--tf-editor-font-optical-sizing', this.state.autoOpsz ? 'auto' : 'none');
+      this.opszAutoBtn?.setAttribute('aria-pressed', String(this.state.autoOpsz));
+    }
   }
+
+  private renderTextCase(): void {
+    if (this.state.textCase === 'none') this.styleHost.style.removeProperty('--tf-editor-text-transform');
+    else this.styleHost.style.setProperty('--tf-editor-text-transform', this.state.textCase);
+    if (this.caseBtn) {
+      this.caseBtn.textContent = caseBadgeFor(this.state.textCase);
+      this.caseBtn.setAttribute('aria-pressed', String(this.state.textCase !== 'none'));
+    }
+  }
+
+  private renderKerning(): void {
+    if (this.state.kerning) this.styleHost.style.removeProperty('--tf-editor-font-kerning');
+    else this.styleHost.style.setProperty('--tf-editor-font-kerning', 'none');
+    this.kerningBtn?.setAttribute('aria-pressed', String(this.state.kerning));
+  }
+
+  private syncWaterfallText(): void {
+    if (this.waterfallSamples.length === 0) return;
+    const text = this.editor.textContent ?? '';
+    for (const sample of this.waterfallSamples) {
+      if (sample.textContent !== text) sample.textContent = text;
+    }
+  }
+
+  private syncAutoOpszDisplay(px: number): void {
+    if (!this.hasOpszAxis || !this.state.autoOpsz || !this.opszRange) return;
+    const clamped = clampOpticalSize(px, this.opszRange.min, this.opszRange.max);
+    this.state.axes.opsz = clamped;
+    const input = this.axisInputs.find((i) => i.dataset.axisTag === 'opsz');
+    if (input) {
+      input.value = String(clamped);
+      syncRangeProgress(input);
+    }
+    const readout = this.host.querySelector<HTMLElement>('[data-axis-output="opsz"]');
+    if (readout) readout.textContent = String(clamped);
+  }
+
+  private syncInstanceSelect(): void {
+    if (!this.instanceSelect) return;
+    let matched = '';
+    for (const opt of Array.from(this.instanceSelect.options)) {
+      const raw = opt.dataset.instanceCoords;
+      if (!opt.value || !raw) continue;
+      try {
+        const coords = JSON.parse(raw) as Record<string, number>;
+        const entries = Object.entries(coords);
+        if (entries.length === 0) continue;
+        const ok = entries.every(([tag, val]) => {
+          const cur = this.state.axes[tag];
+          return cur !== undefined && Math.abs(cur - val) <= 0.01;
+        });
+        if (ok) {
+          matched = opt.value;
+          break;
+        }
+      } catch {
+        /* Ignore malformed option coordinates. */
+      }
+    }
+    this.instanceSelect.value = matched;
+  }
+
+  private stopAxisAnimation(tag: string): void {
+    if (!this.animatingAxes.delete(tag)) return;
+    this.syncAxisPlayButtons();
+    if (this.animatingAxes.size === 0 && this.animRaf) {
+      window.cancelAnimationFrame(this.animRaf);
+      this.animRaf = 0;
+    }
+  }
+
+  private syncAxisPlayButtons(): void {
+    const playLabel = this.host.dataset.labelAxisPlay || 'Animate axis';
+    const pauseLabel = this.host.dataset.labelAxisPause || 'Pause axis animation';
+    for (const btn of this.axisPlayButtons) {
+      const tag = btn.dataset.axisTag?.trim() ?? '';
+      const active = this.animatingAxes.has(tag);
+      btn.setAttribute('aria-pressed', String(active));
+      const label = active ? pauseLabel : playLabel;
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+    }
+  }
+
+  private stepAxisAnimations = (): void => {
+    this.animRaf = 0;
+    if (this.disposed || this.animatingAxes.size === 0) return;
+    const now = performance.now();
+    for (const [tag, cfg] of this.animatingAxes) {
+      const next = samplePingPongAxisValue(cfg.min, cfg.max, now - cfg.startTime, AXIS_ANIMATION_PERIOD_MS, cfg.step);
+      this.state.axes[tag] = next;
+      if (tag === 'wght') {
+        this.state.fontWeight = String(Math.round(next));
+        this.renderWeight();
+      }
+      const input = this.axisInputs.find((i) => i.dataset.axisTag === tag);
+      if (input) {
+        input.value = String(next);
+        syncRangeProgress(input);
+      }
+      const readout = this.host.querySelector<HTMLElement>(`[data-axis-output="${tag}"]`);
+      if (readout) readout.textContent = String(next);
+    }
+    this.renderAxes();
+    this.syncInstanceSelect();
+    this.emitChange('api');
+    this.animRaf = window.requestAnimationFrame(this.stepAxisAnimations);
+  };
 
   private renderMetrics(): void {
     const { lineHeight, letterSpacing } = this.state;
-    const style = this.editor.style;
+    const style = this.styleHost.style;
     style.setProperty('--tf-editor-line-height', String(lineHeight));
     style.setProperty('--tf-editor-letter-spacing', `${letterSpacing}em`);
     if (this.lhInput) this.setRange(this.lhInput, lineHeight, lineHeight.toFixed(2), this.lhVal);
@@ -1043,7 +1386,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
   }
 
   private renderAlign(): void {
-    this.editor.style.setProperty('--tf-editor-text-align', this.state.align);
+    this.styleHost.style.setProperty('--tf-editor-text-align', this.state.align);
     for (const [align, button] of Object.entries(this.alignButtons)) {
       button?.setAttribute('aria-pressed', String(align === this.state.align));
     }
@@ -1055,8 +1398,13 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
   }
 
   private renderLang(): void {
-    if (this.state.lang) this.editor.lang = this.state.lang;
-    else this.editor.removeAttribute('lang');
+    if (this.state.lang) {
+      this.styleHost.lang = this.state.lang;
+      this.editor.lang = this.state.lang;
+    } else {
+      this.styleHost.removeAttribute('lang');
+      this.editor.removeAttribute('lang');
+    }
   }
 
   private renderSize(): void {
@@ -1065,13 +1413,14 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     if (this.host.dataset.sizeMode !== nextMode) this.host.dataset.sizeMode = nextMode;
     if (size === null) return;
     const px = `${size}px`;
-    this.editor.style.setProperty('--tf-editor-font-size', px);
-    this.editor.style.setProperty('--tf-editor-font-size-mobile', px);
+    this.styleHost.style.setProperty('--tf-editor-font-size', px);
+    this.styleHost.style.setProperty('--tf-editor-font-size-mobile', px);
     if (this.editor.style.getPropertyValue(FIT_SCALE_VAR) !== '1') {
       this.editor.style.setProperty(FIT_SCALE_VAR, '1');
     }
     this.syncPrefit();
     if (this.sizeInput) this.setRange(this.sizeInput, size, px, this.sizeVal);
+    if (this.config.mode !== 'waterfall') this.syncAutoOpszDisplay(size);
   }
 
   private applySizeInputBounds(min: number, max: number): void {
@@ -1181,6 +1530,7 @@ class SpecimenBlock implements SpecimenRuntimeHost, SpecimenControllerHandle {
     const currentMin = finite(Number(this.sizeInput?.min), 6);
     this.applySizeInputBounds(currentMin, effectiveMax);
     if (this.sizeInput) this.setRange(this.sizeInput, px, `${px}px`, this.sizeVal);
+    if (this.config.mode !== 'waterfall') this.syncAutoOpszDisplay(px);
   }
 }
 

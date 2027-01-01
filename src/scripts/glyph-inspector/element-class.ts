@@ -5,6 +5,7 @@
  * - If mounted empty (Vanilla JS, React, Vue, Svelte, Solid), self-renders via pure DOM APIs and reacts to
  *   attribute & property updates.
  */
+import type { GlyphCopyFormat } from '../../lib/glyph-copy';
 import type {
   GlyphCategory,
   GlyphCellRef,
@@ -15,6 +16,7 @@ import type {
 import type { GlyphIdTable } from '../../node/glyph-ids';
 import type { KitControlClassNames } from '../../types/class-names';
 import type { GlyphInspectorSelectOptions, GlyphInspectorStateSnapshot } from '../../types/events';
+import type { FontNamedInstance } from '../../types/font-source';
 import { isShallowEqualValue } from '../../lib/shallow-equal';
 import type { GlyphInspectorLabels } from '../../types/labels';
 import type { PrebakedGlyphOutlinesPayload, ProtectionConfig } from '../../types/protection';
@@ -62,6 +64,7 @@ export class GlyphInspectorElement extends BaseElement {
     'layout',
     'density',
     'searchable',
+    'category-tabs',
     'locale',
     'protection-mode',
     'outline-endpoint',
@@ -216,6 +219,46 @@ export class GlyphInspectorElement extends BaseElement {
     this.scheduleRerender();
   }
 
+  get namedInstances(): readonly FontNamedInstance[] | undefined {
+    return this.props.namedInstances;
+  }
+  set namedInstances(v: readonly FontNamedInstance[] | undefined) {
+    this.props.namedInstances = v;
+    this.scheduleRerender();
+  }
+
+  get categoryTabs(): boolean {
+    return this.props.categoryTabs ?? (this.hasAttribute('category-tabs') && this.getAttribute('category-tabs') !== 'false');
+  }
+  set categoryTabs(v: boolean) {
+    this.props.categoryTabs = v;
+    this.scheduleRerender();
+  }
+
+  get showBbox(): boolean {
+    return this.controller?.getState().showBbox ?? Boolean(this.props.showBbox);
+  }
+  set showBbox(v: boolean) {
+    this.props.showBbox = v;
+    if (this.controller) {
+      this.controller.setOverlays({ bbox: v });
+      return;
+    }
+    this.scheduleRerender();
+  }
+
+  get showDirection(): boolean {
+    return this.controller?.getState().showDirection ?? Boolean(this.props.showDirection);
+  }
+  set showDirection(v: boolean) {
+    this.props.showDirection = v;
+    if (this.controller) {
+      this.controller.setOverlays({ direction: v });
+      return;
+    }
+    this.scheduleRerender();
+  }
+
   get classNames(): KitControlClassNames | undefined {
     return this.props.classNames;
   }
@@ -258,6 +301,43 @@ export class GlyphInspectorElement extends BaseElement {
   /** Applies a search query against the glyph grid. */
   setSearch(query: string): void {
     this.controller?.setSearch(query);
+  }
+
+  /** Zooms the glyph preview canvas around its center (clamped to `1..8`). */
+  setZoom(zoom: number): void {
+    this.controller?.setZoom(zoom);
+  }
+
+  /** Resets canvas zoom and pan back to `100%` centered. */
+  resetView(): void {
+    this.controller?.resetView();
+  }
+
+  /** Toggles outline inspection overlays (`bbox` and/or `direction`). */
+  setOverlays(patch: { bbox?: boolean; direction?: boolean }): void {
+    if (patch.bbox !== undefined) this.props.showBbox = patch.bbox;
+    if (patch.direction !== undefined) this.props.showDirection = patch.direction;
+    this.controller?.setOverlays(patch);
+  }
+
+  /** Selects a variable font named instance by name. */
+  setInstance(name: string): boolean {
+    return this.controller ? this.controller.setInstance(name) : false;
+  }
+
+  /** Filters the glyph grid to a single category name (or `null` for all). */
+  setCategory(name: string | null): void {
+    this.controller?.setCategory(name);
+  }
+
+  /** Copies the active glyph in the requested format (SVG formats return `null` when protected). */
+  copyGlyph(format: GlyphCopyFormat = 'char'): Promise<string | null> {
+    return this.controller ? this.controller.copyGlyph(format) : Promise.resolve(null);
+  }
+
+  /** Returns the active glyph's standalone `<svg>` markup (strictly `null` when protected). */
+  getGlyphSvg(): string | null {
+    return this.controller ? this.controller.getGlyphSvg() : null;
   }
 
   /** Atomically updates multiple props with shallow diffing, patching live state in place when possible. */
@@ -451,6 +531,8 @@ export class GlyphInspectorElement extends BaseElement {
         this.props.density ??
         (densityAttr === 'comfortable' || densityAttr === 'compact' ? densityAttr : undefined),
       searchable: this.props.searchable ?? (this.hasAttribute('searchable') && this.getAttribute('searchable') !== 'false'),
+      categoryTabs:
+        this.props.categoryTabs ?? (this.hasAttribute('category-tabs') && this.getAttribute('category-tabs') !== 'false'),
       locale: this.props.locale ?? attr('locale'),
       canvasCursor: this.props.canvasCursor ?? attr('canvas-cursor'),
       protection: derivedProtection,

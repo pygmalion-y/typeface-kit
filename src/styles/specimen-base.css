@@ -84,7 +84,68 @@
     font-style: var(--tf-editor-font-style, normal);
     font-feature-settings: var(--tf-editor-font-feature-settings, normal);
     font-variation-settings: var(--tf-editor-font-variation-settings, normal);
+    font-optical-sizing: var(--tf-editor-font-optical-sizing, auto);
+    font-kerning: var(--tf-editor-font-kerning, normal);
+    text-transform: var(--tf-editor-text-transform, none);
     writing-mode: var(--tf-editor-writing-mode, horizontal-tb);
+  }
+
+  .tf-specimen-stack .tf-waterfall {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--tf-border-soft);
+    font-family: var(--tf-specimen-font-family, var(--tf-font-ui));
+    color: var(--tf-specimen-editor-ink, inherit);
+    line-height: var(--tf-editor-line-height, 1.25);
+    letter-spacing: var(--tf-editor-letter-spacing, normal);
+    text-align: var(--tf-editor-text-align, left);
+    font-weight: var(--tf-editor-font-weight, 400);
+    font-style: var(--tf-editor-font-style, normal);
+    font-feature-settings: var(--tf-editor-font-feature-settings, normal);
+    font-variation-settings: var(--tf-editor-font-variation-settings, normal);
+    font-optical-sizing: var(--tf-editor-font-optical-sizing, auto);
+    font-kerning: var(--tf-editor-font-kerning, normal);
+    text-transform: var(--tf-editor-text-transform, none);
+    writing-mode: var(--tf-editor-writing-mode, horizontal-tb);
+  }
+
+  .tf-specimen-stack .tf-waterfall-row {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.75rem;
+    padding-block: 0.45rem;
+    border-bottom: 1px solid var(--tf-border-soft);
+  }
+
+  .tf-specimen-stack .tf-waterfall-label {
+    font-family: var(--tf-font-mono);
+    font-size: var(--tf-text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--tf-ink-60);
+    user-select: none;
+    white-space: nowrap;
+  }
+
+  .tf-specimen-stack .tf-waterfall-row .tf-specimen-editor,
+  .tf-specimen-stack .tf-waterfall-sample {
+    font-family: var(--tf-specimen-font-family, var(--tf-font-ui));
+    font-size: var(--tf-waterfall-size, 24px);
+    line-height: var(--tf-editor-line-height, 1.25);
+    letter-spacing: var(--tf-editor-letter-spacing, normal);
+    text-align: var(--tf-editor-text-align, left);
+    font-weight: var(--tf-editor-font-weight, 400);
+    font-style: var(--tf-editor-font-style, normal);
+    font-feature-settings: var(--tf-editor-font-feature-settings, normal);
+    font-variation-settings: var(--tf-editor-font-variation-settings, normal);
+    font-optical-sizing: var(--tf-editor-font-optical-sizing, auto);
+    font-kerning: var(--tf-editor-font-kerning, normal);
+    text-transform: var(--tf-editor-text-transform, none);
+    margin-top: 0;
+    padding-bottom: 0;
+    min-width: 0;
+    overflow-wrap: break-word;
+    white-space: pre-wrap;
   }
 
   .tf-specimen-stack .tf-specimen-editor[data-writing-mode='vertical-rl'] {

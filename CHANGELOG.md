@@ -1,8 +1,21 @@
 # Changelog
 
+**English** · [简体中文](./CHANGELOG.zh-CN.md)
+
 All notable changes to `@pygmalion-y/typeface-kit` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.4.0] - 2027-01-01
+
+### Added
+- **`fvar`/`STAT` Named Instances**: lifted `FontNamedInstance` into `src/types/font-source.ts`, auto-wired `inspectFontCapabilities().namedInstances` into `<Specimen />`, and added `toolbar.instances` selector (`data-part="instances"`, `el.setInstance()`) plus `'instances'` support in `toolbar.order`.
+- **Auto `opsz` optical size lock**: when an `opsz` axis is present, added an `Auto` toggle (`font-optical-sizing: auto` vs. explicit `"opsz"` in `font-variation-settings` and `getCss()`, omitting `"opsz"` from `font-variation-settings` whenever Auto is active) and live slider tracking (`el.setAutoOpsz()`).
+- **Waterfall mode (`mode="waterfall"`)**: added linked multi-size ramp rendering (`waterfallSizes`, defaulting to `[72, 56, 42, 32, 24, 18, 14, 12]`) with CSS custom-property inheritance so edits, weight, axes, OpenType hover previews, casing, and kerning update every row simultaneously.
+- **Text casing, kerning & variable-axis animation**: added `toolbar.textCase` (`none` / `uppercase` / `capitalize` / `lowercase`), `toolbar.kerning` (`font-kerning: normal | none`), `toolbar.animateAxes` (smooth cosine ping-pong Play/Pause toggles with zero-jump phase alignment and CSS-toggled icons), `textCase`/`kerning` sync fields, new EN/ZH-CN labels, `play`/`pause` icons, and imperative methods (`setInstance`, `setTextCase`, `setKerning`, `setAutoOpsz`, `toggleAxisAnimation`, `stopAllAnimations`).
+- **Pro `<glyph-inspector>` canvas inspection (zoom, pan, node coords & overlays)**: added `100%`–`800%` zoom and drag-pan (`Ctrl`/`⌘` + wheel, double-click, zoom buttons; pan suppresses axis-scrub while zoomed), live hovered node `(x, y)` font-unit coordinate readout (`findNearestGlyphNode`), Bounding Box overlay (`showBbox`, dashed ink bounds + `W × H`), Contour Direction overlay (`showDirection`, start ring + winding chevron), and `fvar`/`STAT` `namedInstances` selector (`data-part="instances"`, `el.setInstance()`).
+- **Protection-aware Copy/Export menu & multi-token glyph search**: added `src/lib/glyph-copy.ts` (`char`, `unicode`, `html`, `css`, plus `svg-path`/`svg` **strictly restricted to `direct` unprotected mode**), `src/lib/glyph-search.ts` (multi-token match across char, label, Unicode, category, OpenType tags, and `locl` language), opt-in `categoryTabs`, `tf-glyph-copy` event, imperative methods (`setZoom`, `resetView`, `setOverlays`, `setInstance`, `setCategory`, `copyGlyph`, `getGlyphSvg`), and 5 new `KitControlClassNames` hooks.
+- **Full Simplified Chinese documentation parity**: added `CHANGELOG.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, `SECURITY.zh-CN.md`, and `fixtures/fonts/README.zh-CN.md` with bidirectional language switchers across every Markdown doc.
 
 ## [0.3.0] - 2026-12-31
 

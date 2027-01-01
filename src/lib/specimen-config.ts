@@ -2,10 +2,11 @@
  * Build-time resolution of a specimen section into fully resolved block models.
  * Pure and DOM-free; decoupled from any host repository presets or content collections.
  */
-import type { VariableAxisConfig } from '../types/font-source';
+import type { FontNamedInstance, VariableAxisConfig } from '../types/font-source';
 import {
   DEFAULT_SPECIMEN_FEATURE_GROUPS,
   DEFAULT_SPECIMEN_WEIGHT_OPTIONS,
+  DEFAULT_WATERFALL_SIZES,
   SPECIMEN_LINE_HEIGHT_BOUNDS,
   SPECIMEN_SIZE_BOUNDS,
   type SpecimenFeatureGroup,
@@ -15,6 +16,7 @@ import type {
   SpecimenChromeMode,
   SpecimenDensity,
   SpecimenSyncField,
+  SpecimenTextCase,
   SpecimenToolbarOptions,
   SpecimenToolbarOrderItem,
   SpecimenUrlSyncMode,
@@ -37,7 +39,7 @@ import { resolveWeightSet, type ResolvedWeightSet, type WeightOption } from './w
 
 export { resolveWeightSet, type ResolvedWeightSet, type WeightOption };
 
-export type SpecimenMode = 'word' | 'phrase' | 'paragraph';
+export type SpecimenMode = 'word' | 'phrase' | 'paragraph' | 'waterfall';
 
 export type SpecimenToolbarChromeOrderKey = Exclude<SpecimenToolbarOrderItem, 'metrics'>;
 
@@ -48,6 +50,7 @@ export interface ResolvedSpecimenToolbarOrder {
 }
 
 const DEFAULT_TOOLBAR_CHROME_ORDER: readonly SpecimenToolbarChromeOrderKey[] = [
+  'instances',
   'presets',
   'swatches',
   'layout',
@@ -59,10 +62,11 @@ export function resolveSpecimenToolbarOrder(
   order?: readonly SpecimenToolbarOrderItem[],
 ): ResolvedSpecimenToolbarOrder {
   const defaultChrome: Record<SpecimenToolbarChromeOrderKey, number> = {
-    presets: 0,
-    swatches: 1,
-    layout: 2,
-    openType: 3,
+    instances: 0,
+    presets: 1,
+    swatches: 2,
+    layout: 3,
+    openType: 4,
   };
   if (!order || order.length === 0) {
     return { custom: false, chromeFirst: false, chrome: defaultChrome };
@@ -96,6 +100,10 @@ export interface SpecimenPlaygroundInput {
   lang?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   writingMode?: 'horizontal-tb' | 'vertical-rl';
+  textCase?: SpecimenTextCase;
+  kerning?: boolean;
+  autoOpsz?: boolean;
+  waterfallSizes?: readonly number[];
   axes?: Record<string, number>;
   fontSize?: string;
   mobileFontSize?: string;
@@ -134,6 +142,7 @@ export interface SpecimenInput {
     word?: Partial<SpecimenPlaygroundInput>;
     phrase?: Partial<SpecimenPlaygroundInput>;
     paragraph?: Partial<SpecimenPlaygroundInput>;
+    waterfall?: Partial<SpecimenPlaygroundInput>;
   };
 }
 
@@ -141,6 +150,7 @@ export interface ResolveSpecimenOptions {
   defaultFeatureGroups?: readonly SpecimenFeatureGroup[];
   defaultWeightOptions?: readonly SpecimenWeightOption[];
   availableAxes?: readonly VariableAxisConfig[];
+  namedInstances?: readonly FontNamedInstance[];
 }
 
 export interface ResolvedSpecimenBlock {
@@ -150,6 +160,10 @@ export interface ResolvedSpecimenBlock {
   lang?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
   writingMode?: 'horizontal-tb' | 'vertical-rl';
+  textCase: SpecimenTextCase;
+  kerning: boolean;
+  autoOpsz: boolean;
+  waterfallSizes: number[];
   axisValues: Record<string, number>;
   fontSize: string;
   mobileFontSize: string;
@@ -184,6 +198,7 @@ export interface ResolvedSpecimen {
   weightSets: ResolvedWeightSet[];
   featureGroups: SpecimenFeatureGroup[];
   axes: VariableAxisConfig[];
+  namedInstances: FontNamedInstance[];
 }
 
 const EM_RE = /^(-?(?:\d+\.?\d*|\.\d+))em$/u;
@@ -242,6 +257,13 @@ export function resolveSpecimen(input: SpecimenInput, options?: ResolveSpecimenO
         dragStep: a.dragStep && a.dragStep > 0 ? a.dragStep : 1,
       }))
     : [];
+  const namedInstances: FontNamedInstance[] = nonEmpty(options?.namedInstances)
+    ? options.namedInstances.map((inst) => ({
+        name: inst.name,
+        coordinates: { ...inst.coordinates },
+      }))
+    : [];
+  const hasOpszAxis = axes.some((a) => a.tag === 'opsz');
 
   const weightSets: ResolvedWeightSet[] = [];
   const weightSetIndexByKey = new Map<string, number>();
@@ -317,6 +339,18 @@ export function resolveSpecimen(input: SpecimenInput, options?: ResolveSpecimenO
       }
     }
 
+    const waterfallSizes =
+      Array.isArray(item.waterfallSizes) && item.waterfallSizes.length >= 2
+        ? item.waterfallSizes.filter((n) => Number.isFinite(n) && n > 0)
+        : [...DEFAULT_WATERFALL_SIZES];
+    const resolvedWaterfallSizes = waterfallSizes.length >= 2 ? waterfallSizes : [...DEFAULT_WATERFALL_SIZES];
+    const textCase: SpecimenTextCase = item.textCase ?? 'none';
+    const kerning = item.kerning !== false;
+    const autoOpsz =
+      typeof item.autoOpsz === 'boolean'
+        ? item.autoOpsz
+        : hasOpszAxis && item.axes?.opsz === undefined;
+
     return {
       index,
       mode,
@@ -324,6 +358,10 @@ export function resolveSpecimen(input: SpecimenInput, options?: ResolveSpecimenO
       lang: item.lang,
       dir: item.dir,
       writingMode: item.writingMode,
+      textCase,
+      kerning,
+      autoOpsz,
+      waterfallSizes: resolvedWaterfallSizes,
       axisValues,
       fontSize:
         item.fontSize ?? (isWord ? 'clamp(2rem, calc(100vw * 60 / 1680), 24rem)' : 'clamp(1.2rem, 2.8vw, 3.5vw)'),
@@ -362,5 +400,5 @@ export function resolveSpecimen(input: SpecimenInput, options?: ResolveSpecimenO
     };
   });
 
-  return { blocks, weightSets, featureGroups, axes };
+  return { blocks, weightSets, featureGroups, axes, namedInstances };
 }

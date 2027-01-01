@@ -1,16 +1,20 @@
 # Security Policy
 
+**English** · [简体中文](./SECURITY.zh-CN.md)
+
 ## Supported Versions
 
 | Version | Supported |
 | --- | --- |
-| `0.1.x` | Yes |
+| `0.4.x` | Yes |
+| `0.3.x` | Security fixes only |
+| `< 0.3` | No |
 
 ## Reporting a Vulnerability
 
-`@pygmalion-y/typeface-kit` includes optional font-protection utilities (`@pygmalion-y/typeface-kit/protection`), including HMAC URL signing, edge request guards, single-glyph outline handlers, and Vite build leak guards.
+`@pygmalion-y/typeface-kit` includes optional font-protection utilities (`@pygmalion-y/typeface-kit/protection`), including HMAC URL signing, edge request guards, single-glyph outline handlers, and Vite build leak guards. In addition, `<glyph-inspector>` strictly disables SVG path and `<svg>` markup export whenever `protection.enabled` is true (`prebaked-json` or `endpoint` modes).
 
-If you discover a security issue—such as a bypass in `createFontEdgeGuard`, `verifyProtectedUrl`, `createGlyphOutlineHandler`, or `createFontProtectionVitePlugin`—please **do not** open a public GitHub issue.
+If you discover a security issue—such as a bypass in `createFontEdgeGuard`, `verifyProtectedUrl`, `createGlyphOutlineHandler`, `createFontProtectionVitePlugin`, or protected-mode outline export suppression—please **do not** open a public GitHub issue.
 
 Instead, report it privately via GitHub Security Advisories on the repository:
 

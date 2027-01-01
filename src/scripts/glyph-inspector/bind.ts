@@ -6,8 +6,11 @@
  * - `endpoint` (protection ON, dynamic): fetches single-glyph outlines from Worker/SSR endpoint.
  */
 import { parseVariableFontStyleToken } from '../../lib/font-weight-token';
+import { formatGlyphCopyValue, type GlyphCopyFormat } from '../../lib/glyph-copy';
+import { matchesGlyphSearch } from '../../lib/glyph-search';
 import { computeGlyphSvgBox, opentypeCommandsToSvgD } from '../../lib/glyph-svg-path';
 import { formatGlyphMeta, unicodeTagText } from '../../lib/unicode-tag';
+import type { FontNamedInstance } from '../../types/font-source';
 import { DEFAULT_GLYPH_INSPECTOR_LABELS, formatTemplate } from '../../types/labels';
 import { emitKitEvent, type GlyphInspectorSelectOptions, type GlyphInspectorStateSnapshot } from '../../types/events';
 import { initKitSelect } from '../ui/select';
@@ -28,7 +31,20 @@ import {
   type GlyphOutlineTransport,
 } from './glyph-source';
 import { isGridNavKey, nextGridPosition } from './grid-nav';
-import { renderGlyphCanvas, type FontMetrics } from './renderer';
+import {
+  clampCanvasViewport,
+  findNearestGlyphNode,
+  GLYPH_CANVAS_MAX_ZOOM,
+  zoomViewportAroundPoint,
+  type CanvasViewport,
+  type HoveredGlyphNode,
+} from './outline-geometry';
+import {
+  computeGlyphOriginX,
+  renderGlyphCanvas,
+  type CanvasLayout,
+  type FontMetrics,
+} from './renderer';
 import { attachGlyphInspectorMobileScrollFades } from './scroll-fades';
 import {
   getInspectorGrids,
@@ -40,6 +56,7 @@ import {
 import type { MetricLabelEntry, VariableFontConfig, VariableOtFont } from './types';
 
 const COPY_FEEDBACK_MS = 1200;
+const ZOOM_STEPS = [1, 1.5, 2, 3, 4, 6, 8] as const;
 
 interface InspectorRuntimeLabels {
   loading: string;
@@ -47,6 +64,10 @@ interface InspectorRuntimeLabels {
   copied: string;
   variantJumpAction: string;
   canvasAriaTemplate: string;
+  instanceCustom: string;
+  nodeCorner: string;
+  nodeSmooth: string;
+  nodeHandle: string;
   metrics: {
     ascender: string;
     capHeight: string;
@@ -103,6 +124,10 @@ function readRuntimeLabels(root: HTMLElement): InspectorRuntimeLabels {
     copied: json?.copied || root.dataset.labelCopied || d.copied,
     variantJumpAction: json?.variantJumpAction || root.dataset.labelVariantJumpAction || d.variantJumpAction,
     canvasAriaTemplate: json?.canvasAriaTemplate || d.canvasAriaTemplate,
+    instanceCustom: json?.instanceCustom || d.instanceCustom,
+    nodeCorner: json?.nodeCorner || d.nodeCorner,
+    nodeSmooth: json?.nodeSmooth || d.nodeSmooth,
+    nodeHandle: json?.nodeHandle || d.nodeHandle,
     metrics: {
       ascender: json?.metrics?.ascender || d.metrics.ascender,
       capHeight: json?.metrics?.capHeight || d.metrics.capHeight,
@@ -121,6 +146,13 @@ export interface GlyphInspectorControllerHandle {
   setAxes(coords: Readonly<Record<string, number>>): void;
   toggleOutlines(enabled?: boolean): void;
   setSearch(query: string): void;
+  setZoom(zoom: number): void;
+  resetView(): void;
+  setOverlays(patch: { bbox?: boolean; direction?: boolean }): void;
+  setInstance(name: string): boolean;
+  setCategory(name: string | null): void;
+  copyGlyph(format?: GlyphCopyFormat): Promise<string | null>;
+  getGlyphSvg(): string | null;
   dispose(): void;
 }
 
@@ -143,7 +175,17 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
   const sidebar = root.querySelector<HTMLElement>('.tf-gi-sidebar');
   const canvas = queryRoleOrId<HTMLCanvasElement>('canvas', 'glyph-canvas');
   const weightEl = queryRoleOrId<HTMLElement>('weight-select', 'gi-weight');
+  const instanceEl = queryRoleOrId<HTMLElement>('instance-select', 'gi-instances');
   const outlineBtn = queryRoleOrId<HTMLButtonElement>('outline-toggle', 'outline');
+  const bboxBtn = root.querySelector<HTMLButtonElement>('[data-role="bbox-toggle"]');
+  const directionBtn = root.querySelector<HTMLButtonElement>('[data-role="direction-toggle"]');
+  const nodeReadoutEl = root.querySelector<HTMLElement>('[data-role="node-readout"]');
+  const zoomOutBtn = root.querySelector<HTMLButtonElement>('[data-role="zoom-out"]');
+  const zoomResetBtn = root.querySelector<HTMLButtonElement>('[data-role="zoom-reset"]');
+  const zoomInBtn = root.querySelector<HTMLButtonElement>('[data-role="zoom-in"]');
+  const copyMenuTrigger = root.querySelector<HTMLButtonElement>('[data-role="copy-menu-trigger"]');
+  const copyMenuEl = root.querySelector<HTMLElement>('[data-role="copy-menu"]');
+  const catTabButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-cat-tab]'));
   const axisSlider = queryRoleOrId<HTMLInputElement>('axis-slider', 'axis-slider');
   const axisValueEl = queryRoleOrId<HTMLElement>('axis-value', 'axis-value');
   const axisVariantBtn = queryRoleOrId<HTMLButtonElement>('axis-variant', 'axis-variant');
@@ -162,9 +204,13 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
   const searchInput = root.querySelector<HTMLInputElement>('[data-glyph-search]');
   const emptyEl = root.querySelector<HTMLElement>('[data-glyph-empty]');
   const disposeWeightSelect = weightEl && weightEl.dataset.ssInit !== '1' ? initKitSelect(weightEl) : null;
+  const disposeInstanceSelect = instanceEl && instanceEl.dataset.ssInit !== '1' ? initKitSelect(instanceEl) : null;
+  const parsedInstances = parseJsonObject<FontNamedInstance[]>(root.dataset.glyphNamedInstances);
+  const namedInstances: FontNamedInstance[] = Array.isArray(parsedInstances) ? parsedInstances : [];
 
   const disposeAllEarly = (): void => {
     disposeWeightSelect?.();
+    disposeInstanceSelect?.();
     ac.abort();
   };
   const makeNoopHandle = (): GlyphInspectorControllerHandle => ({
@@ -177,6 +223,11 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
       lang: root.dataset.initialGlyphLang || '',
       unicode: unicodeTagText(root.dataset.initialGlyphChar || ''),
       showOutlines: false,
+      showBbox: root.dataset.initialBbox === 'true',
+      showDirection: root.dataset.initialDirection === 'true',
+      zoom: 1,
+      pan: { x: 0, y: 0 },
+      activeCategory: null,
       axes: {},
       searchQuery: '',
       protectionMode,
@@ -187,6 +238,13 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
     setAxes: () => {},
     toggleOutlines: () => {},
     setSearch: () => {},
+    setZoom: () => {},
+    resetView: () => {},
+    setOverlays: () => {},
+    setInstance: () => false,
+    setCategory: () => {},
+    copyGlyph: async () => null,
+    getGlyphSvg: () => null,
     dispose: disposeAllEarly,
   });
   if (!sidebar || !canvas) return makeNoopHandle();
@@ -279,6 +337,19 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
   const glyphVariants = parseGlyphVariants(root.dataset.glyphVariants);
   let selection: GlyphSelection = initialGlyphSelection(root, initialActiveCell, glyphVariants);
   let showOutlines = false;
+  let showBbox = root.dataset.initialBbox === 'true';
+  let showDirection = root.dataset.initialDirection === 'true';
+  let viewport: CanvasViewport = { zoom: 1, panX: 0, panY: 0 };
+  let hoveredNode: HoveredGlyphNode | null = null;
+  let activeCategory: string | null = null;
+  let lastDrawable: GlyphDrawable | null = null;
+  let lastLayout: CanvasLayout | null = null;
+  let isPanning = false;
+  let panPointerId: number | null = null;
+  let panStartX = 0;
+  let panStartY = 0;
+  let panOriginX = 0;
+  let panOriginY = 0;
   let currentWeightToken = root.dataset.initialGlyphWeight || '400';
   let currentSearchQuery = '';
   let renderRaf = 0;
@@ -553,6 +624,34 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
     }
   }
 
+  function syncInstancePickerFromCoords(): void {
+    if (!instanceEl || namedInstances.length === 0) return;
+    const coords = axisControls?.getCoords();
+    if (!coords) return;
+    const match = namedInstances.find((inst) =>
+      Object.entries(inst.coordinates).every(([tag, val]) => {
+        const cur = coords[tag];
+        return cur != null ? Math.abs(cur - val) < 0.5 : true;
+      }),
+    );
+    const valSpan = instanceEl.querySelector<HTMLElement>('.tf-select-value');
+    if (match) {
+      instanceEl.dispatchEvent(new CustomEvent('select-set', { detail: { value: match.name } }));
+    } else if (valSpan) {
+      valSpan.textContent = labels.instanceCustom;
+    }
+  }
+
+  function applyNamedInstance(name: string): boolean {
+    if (!axisControls || !name) return false;
+    const inst = namedInstances.find((entry) => entry.name === name);
+    if (!inst) return false;
+    if (root.dataset.glyphScrubbed !== 'true') root.dataset.glyphScrubbed = 'true';
+    axisControls.setCoords(inst.coordinates);
+    instanceEl?.dispatchEvent(new CustomEvent('select-set', { detail: { value: inst.name } }));
+    return true;
+  }
+
   const axisControls =
     variableFontConfig != null
       ? bindVariableAxisControls({
@@ -573,6 +672,7 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
           },
           onAxisChange: () => {
             syncVariantUi();
+            syncInstancePickerFromCoords();
             requestCanvasRender();
             emitKitEvent(root, 'tf-axis-change', {
               coords: axisControls?.getCoords() ?? {},
@@ -583,9 +683,19 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
           onScrubStart: () => {
             if (root.dataset.glyphScrubbed !== 'true') root.dataset.glyphScrubbed = 'true';
           },
+          shouldSuppressCanvasDrag: () => viewport.zoom > 1.001,
           signal,
         })
       : null;
+
+  instanceEl?.addEventListener(
+    'select-change',
+    (e: Event) => {
+      const val = (e as CustomEvent<{ value: string }>).detail?.value;
+      if (val) applyNamedInstance(val);
+    },
+    { signal },
+  );
 
   axisVariantBtn?.addEventListener(
     'click',
@@ -605,6 +715,203 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
     { signal },
   );
 
+  function syncZoomUi(): void {
+    const zoomed = viewport.zoom > 1.001;
+    if (zoomed) root.dataset.zoomed = 'true';
+    else delete root.dataset.zoomed;
+    if (zoomResetBtn) zoomResetBtn.textContent = `${Math.round(viewport.zoom * 100)}%`;
+    if (zoomOutBtn) zoomOutBtn.disabled = !zoomed;
+    if (zoomInBtn) zoomInBtn.disabled = viewport.zoom >= GLYPH_CANVAS_MAX_ZOOM - 0.001;
+  }
+
+  function syncNodeReadout(): void {
+    if (!nodeReadoutEl) return;
+    if (hoveredNode && showOutlines) {
+      const kindLabel =
+        hoveredNode.kind === 'corner'
+          ? labels.nodeCorner
+          : hoveredNode.kind === 'smooth'
+            ? labels.nodeSmooth
+            : labels.nodeHandle;
+      nodeReadoutEl.textContent = `${kindLabel} (${hoveredNode.x}, ${hoveredNode.y})`;
+      return;
+    }
+    if (
+      showOutlines &&
+      showBbox &&
+      lastDrawable &&
+      lastDrawable.xMin != null &&
+      lastDrawable.xMax != null &&
+      lastDrawable.yMin != null &&
+      lastDrawable.yMax != null
+    ) {
+      const bw = Math.round(lastDrawable.xMax - lastDrawable.xMin);
+      const bh = Math.round(lastDrawable.yMax - lastDrawable.yMin);
+      nodeReadoutEl.textContent = `${bw} × ${bh}`;
+      return;
+    }
+    nodeReadoutEl.textContent = '';
+  }
+
+  function setViewport(next: CanvasViewport): void {
+    viewport = clampCanvasViewport(next, lastCssWidth || 300, lastCssHeight || 300);
+    if (viewport.zoom <= 1.001 && isPanning) {
+      isPanning = false;
+      panPointerId = null;
+      delete root.dataset.canvasPanning;
+    }
+    syncZoomUi();
+    requestCanvasRender();
+  }
+
+  function zoomTo(nextZoom: number, pivotX?: number, pivotY?: number): void {
+    const w = lastCssWidth || 300;
+    const h = lastCssHeight || 300;
+    setViewport(zoomViewportAroundPoint(viewport, nextZoom, pivotX ?? w / 2, pivotY ?? h / 2, w, h));
+  }
+
+  function stepZoom(dir: 1 | -1): void {
+    const cur = viewport.zoom;
+    if (dir > 0) {
+      const next = ZOOM_STEPS.find((s) => s > cur + 0.01) ?? GLYPH_CANVAS_MAX_ZOOM;
+      zoomTo(next);
+    } else {
+      const rev = [...ZOOM_STEPS].reverse().find((s) => s < cur - 0.01) ?? 1;
+      zoomTo(rev);
+    }
+  }
+
+  function setOverlays(patch: { bbox?: boolean; direction?: boolean }): void {
+    let changed = false;
+    if (patch.bbox !== undefined && patch.bbox !== showBbox) {
+      showBbox = patch.bbox;
+      bboxBtn?.setAttribute('aria-pressed', showBbox ? 'true' : 'false');
+      changed = true;
+    }
+    if (patch.direction !== undefined && patch.direction !== showDirection) {
+      showDirection = patch.direction;
+      directionBtn?.setAttribute('aria-pressed', showDirection ? 'true' : 'false');
+      changed = true;
+    }
+    if (changed) {
+      syncNodeReadout();
+      requestCanvasRender();
+    }
+  }
+
+  bboxBtn?.addEventListener('click', () => setOverlays({ bbox: !showBbox }), { signal });
+  directionBtn?.addEventListener('click', () => setOverlays({ direction: !showDirection }), { signal });
+  zoomOutBtn?.addEventListener('click', () => stepZoom(-1), { signal });
+  zoomInBtn?.addEventListener('click', () => stepZoom(1), { signal });
+  zoomResetBtn?.addEventListener('click', () => setViewport({ zoom: 1, panX: 0, panY: 0 }), { signal });
+
+  canvasEl.addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const rect = canvasEl.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const factor = Math.exp(-e.deltaY * 0.004);
+      zoomTo(viewport.zoom * factor, px, py);
+    },
+    { passive: false, signal },
+  );
+
+  canvasEl.addEventListener(
+    'dblclick',
+    (e: MouseEvent) => {
+      const rect = canvasEl.getBoundingClientRect();
+      if (viewport.zoom > 1.001) {
+        setViewport({ zoom: 1, panX: 0, panY: 0 });
+      } else {
+        zoomTo(2.5, e.clientX - rect.left, e.clientY - rect.top);
+      }
+    },
+    { signal },
+  );
+
+  canvasEl.addEventListener(
+    'pointerdown',
+    (e: PointerEvent) => {
+      if (viewport.zoom <= 1.001 || e.button !== 0) return;
+      isPanning = true;
+      panPointerId = e.pointerId;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      panOriginX = viewport.panX;
+      panOriginY = viewport.panY;
+      root.dataset.canvasPanning = 'true';
+      hoveredNode = null;
+      canvasEl.setPointerCapture?.(e.pointerId);
+    },
+    { signal },
+  );
+
+  canvasEl.addEventListener(
+    'pointermove',
+    (e: PointerEvent) => {
+      if (isPanning && (panPointerId == null || e.pointerId === panPointerId)) {
+        setViewport({
+          zoom: viewport.zoom,
+          panX: panOriginX + (e.clientX - panStartX),
+          panY: panOriginY + (e.clientY - panStartY),
+        });
+        return;
+      }
+      if (!showOutlines || (axisControls?.isDragging() ?? false) || !lastDrawable?.nodes || !lastLayout) {
+        if (hoveredNode) {
+          hoveredNode = null;
+          syncNodeReadout();
+          requestCanvasRender();
+        }
+        return;
+      }
+      const rect = canvasEl.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const originX = computeGlyphOriginX(lastDrawable, lastCssWidth, lastLayout, isMobileInspector);
+      const nextNode = findNearestGlyphNode(
+        lastDrawable.nodes,
+        originX,
+        lastLayout.yBaseline,
+        lastLayout.scale,
+        px,
+        py,
+      );
+      const changed =
+        nextNode?.kind !== hoveredNode?.kind ||
+        nextNode?.x !== hoveredNode?.x ||
+        nextNode?.y !== hoveredNode?.y;
+      if (changed) {
+        hoveredNode = nextNode;
+        syncNodeReadout();
+        requestCanvasRender();
+      }
+    },
+    { passive: true, signal },
+  );
+
+  const endPan = (e: PointerEvent): void => {
+    if (!isPanning || (panPointerId != null && e.pointerId !== panPointerId)) return;
+    isPanning = false;
+    panPointerId = null;
+    delete root.dataset.canvasPanning;
+  };
+  canvasEl.addEventListener('pointerup', endPan, { signal });
+  canvasEl.addEventListener('pointercancel', endPan, { signal });
+  canvasEl.addEventListener(
+    'pointerleave',
+    () => {
+      if (!hoveredNode) return;
+      hoveredNode = null;
+      syncNodeReadout();
+      requestCanvasRender();
+    },
+    { signal },
+  );
+
   function updateCanvas(): void {
     syncCanvasSize();
     const width = lastCssWidth;
@@ -620,6 +927,7 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
     };
 
     const drawable = activeFaceKey ? transport.resolveSync(req) : null;
+    lastDrawable = drawable;
     if (!drawable && activeFaceKey && protectionMode === 'endpoint' && !isDragging) {
       const fetchGen = (outlineFetchGen += 1);
       syncStatusUi('loading');
@@ -656,8 +964,42 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
         handleColor: cachedHandleColor,
         serifFamily: cachedSerifFamily,
       },
-      flags: { showOutlines, draggingAxis: isDragging, skipDragGuides, compact: isMobileInspector },
+      flags: {
+        showOutlines,
+        showBbox,
+        showDirection,
+        draggingAxis: isDragging,
+        skipDragGuides,
+        compact: isMobileInspector,
+      },
+      viewport,
+      hoveredNode: showOutlines && !isDragging && !isPanning ? hoveredNode : null,
     });
+    lastLayout = {
+      scale: 1,
+      baseScale: 1,
+      zoom: viewport.zoom,
+      panX: viewport.panX,
+      panY: viewport.panY,
+      yBaseline: metrics[3]?.y ?? height / 2,
+      yMetricsBand: 0,
+      yMetricText: 0,
+      metricTickHalfHeight: 0,
+      metricFontPx: 12,
+      metricLabelGap: 0,
+      lines: metrics,
+    };
+    if (cachedFontMetrics) {
+      const m = cachedFontMetrics;
+      const ascY = metrics[0]?.y ?? 0;
+      const descY = metrics[4]?.y ?? 0;
+      const span = m.ascender - m.descender;
+      if (span > 0) {
+        const effScale = (descY - ascY) / span;
+        lastLayout.scale = effScale;
+        lastLayout.baseScale = effScale / Math.max(1, viewport.zoom);
+      }
+    }
 
     if (drawable && !hasRenderedFont) {
       hasRenderedFont = true;
@@ -669,22 +1011,27 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
 
     const ascY = metrics[0]?.y ?? Number.NaN;
     const descY = metrics[metrics.length - 1]?.y ?? Number.NaN;
+    const clipHeight = viewport.zoom > 1.001 ? height : undefined;
     if (
       canvasWrapper &&
       (cachedFontMetrics !== lastMetricFont ||
         height !== lastMetricHeight ||
         ascY !== lastMetricAscY ||
         descY !== lastMetricDescY ||
-        metricLabelCache.size === 0)
+        metricLabelCache.size === 0 ||
+        clipHeight !== undefined)
     ) {
       lastMetricFont = cachedFontMetrics;
       lastMetricHeight = height;
       lastMetricAscY = ascY;
       lastMetricDescY = descY;
       ensureMetricLabelCache(metricLabelCache, metrics);
-      updateMetricLabels(canvasWrapper, metrics, metricLabelCache, metricDisplayMap);
+      updateMetricLabels(canvasWrapper, metrics, metricLabelCache, metricDisplayMap, clipHeight);
     }
-    if (!isDragging) updateCanvasDescription(drawable);
+    if (!isDragging) {
+      updateCanvasDescription(drawable);
+      syncNodeReadout();
+    }
   }
 
   const scrollFades = attachGlyphInspectorMobileScrollFades(root, signal);
@@ -749,59 +1096,169 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
   function applySearchFilter(rawQuery: string): void {
     currentSearchQuery = rawQuery;
     if (searchInput && searchInput.value !== rawQuery) searchInput.value = rawQuery;
-    const query = rawQuery.trim().toLowerCase();
+    const hasQuery = rawQuery.trim().length > 0;
+    const wantedCat = activeCategory?.trim().toLowerCase() || '';
     const shells = Array.from(root.querySelectorAll<HTMLElement>('.tf-gi-category-shell'));
     let totalVisible = 0;
     for (const shell of shells) {
+      const catTitle = shell.querySelector('.tf-gi-category-title')?.textContent?.trim() ?? '';
+      const tabMatch =
+        !wantedCat ||
+        catTitle.toLowerCase() === wantedCat ||
+        (shell.dataset.categoryName ?? '').toLowerCase() === wantedCat;
+      if (!tabMatch) {
+        shell.hidden = true;
+        continue;
+      }
+      const grid = shell.querySelector<HTMLElement>('.tf-gi-grid');
+      const features = grid?.dataset.features ?? '';
+      const lang = grid?.dataset.lang ?? '';
       const items = Array.from(shell.querySelectorAll<HTMLElement>('.tf-gi-item'));
       let visibleInCat = 0;
       for (const item of items) {
-        if (!query) {
+        if (!hasQuery) {
           item.hidden = false;
           visibleInCat += 1;
           continue;
         }
-        const char = (item.dataset.char ?? '').toLowerCase();
-        const text = (item.textContent ?? '').trim().toLowerCase();
-        const code = unicodeTagText(item.textContent?.trim() || item.dataset.char || '').toLowerCase();
-        const match = char.includes(query) || text.includes(query) || code.includes(query);
+        const text = (item.textContent ?? '').trim();
+        const match = matchesGlyphSearch(
+          {
+            char: item.dataset.char ?? '',
+            text,
+            unicode: unicodeTagText(text || item.dataset.char || ''),
+            category: catTitle,
+            features,
+            lang,
+          },
+          rawQuery,
+        );
         item.hidden = !match;
         if (match) visibleInCat += 1;
       }
-      shell.hidden = query.length > 0 && visibleInCat === 0;
+      shell.hidden = hasQuery && visibleInCat === 0;
       totalVisible += visibleInCat;
     }
     if (emptyEl) emptyEl.hidden = totalVisible > 0;
     scrollFades.sync();
   }
 
+  function setCategory(name: string | null): void {
+    activeCategory = name && name.trim() ? name.trim() : null;
+    const wanted = activeCategory?.toLowerCase() ?? '';
+    for (const btn of catTabButtons) {
+      const tabVal = (btn.dataset.catTab ?? '').trim().toLowerCase();
+      btn.setAttribute('aria-pressed', tabVal === wanted ? 'true' : 'false');
+    }
+    applySearchFilter(currentSearchQuery);
+  }
+
+  for (const btn of catTabButtons) {
+    btn.addEventListener('click', () => setCategory(btn.dataset.catTab || null), { signal });
+  }
+
   if (searchInput) {
     searchInput.addEventListener('input', () => applySearchFilter(searchInput.value), { signal });
   }
 
-  unicodeTagEl?.addEventListener(
+  function setCopyMenuOpen(open: boolean): void {
+    if (!copyMenuEl || !copyMenuTrigger) return;
+    copyMenuEl.hidden = !open;
+    copyMenuTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function showCopyFeedback(): void {
+    if (copyTimer) window.clearTimeout(copyTimer);
+    setMetaText(labels.copied);
+    if (copyStatusEl) copyStatusEl.textContent = labels.copied;
+    copyTimer = window.setTimeout(() => {
+      copyTimer = 0;
+      if (!signal.aborted) {
+        setMetaText(lastMetaText);
+        if (copyStatusEl) copyStatusEl.textContent = '';
+      }
+    }, COPY_FEEDBACK_MS);
+  }
+
+  function buildCopyContext() {
+    const label = activeGlyphItem?.textContent?.trim() || selection.char;
+    return {
+      label,
+      key: selection.char,
+      protectionMode,
+      drawable: lastDrawable,
+      metrics: cachedFontMetrics,
+    };
+  }
+
+  async function copyGlyph(format: GlyphCopyFormat = 'char'): Promise<string | null> {
+    const ctx = buildCopyContext();
+    const value = formatGlyphCopyValue(format, ctx);
+    if (!value) return null;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(value);
+      } catch {
+        /* Clipboard may be unavailable in headless or denied contexts; still emit event. */
+      }
+    }
+    if (!signal.aborted) showCopyFeedback();
+    emitKitEvent(root, 'tf-glyph-copy', {
+      format,
+      text: value,
+      char: selection.char,
+      unicode: unicodeTagText(ctx.label),
+    });
+    return value;
+  }
+
+  function getGlyphSvg(): string | null {
+    return formatGlyphCopyValue('svg', buildCopyContext());
+  }
+
+  unicodeTagEl?.addEventListener('click', () => void copyGlyph('char'), { signal });
+
+  copyMenuTrigger?.addEventListener(
     'click',
-    () => {
-      const charToCopy = activeGlyphItem?.textContent?.trim() || selection.char;
-      if (!charToCopy || !navigator.clipboard?.writeText) return;
-      void navigator.clipboard.writeText(charToCopy).then(
-        () => {
-          if (signal.aborted) return;
-          if (copyTimer) window.clearTimeout(copyTimer);
-          setMetaText(labels.copied);
-          if (copyStatusEl) copyStatusEl.textContent = labels.copied;
-          copyTimer = window.setTimeout(() => {
-            copyTimer = 0;
-            if (!signal.aborted) {
-              setMetaText(lastMetaText);
-              if (copyStatusEl) copyStatusEl.textContent = '';
-            }
-          }, COPY_FEEDBACK_MS);
-        },
-        () => {
-          /* Ignore clipboard error. */
-        },
-      );
+    (e) => {
+      e.stopPropagation();
+      setCopyMenuOpen(Boolean(copyMenuEl?.hidden));
+    },
+    { signal },
+  );
+
+  copyMenuEl?.addEventListener(
+    'click',
+    (e) => {
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+      const item = target.closest<HTMLButtonElement>('[data-copy-format]');
+      if (!item) return;
+      const fmt = item.dataset.copyFormat as GlyphCopyFormat | undefined;
+      setCopyMenuOpen(false);
+      if (fmt) void copyGlyph(fmt);
+    },
+    { signal },
+  );
+
+  doc.addEventListener(
+    'click',
+    (e) => {
+      if (!copyMenuEl || copyMenuEl.hidden) return;
+      const target = e.target;
+      if (target instanceof Node && (copyMenuEl.contains(target) || copyMenuTrigger?.contains(target))) return;
+      setCopyMenuOpen(false);
+    },
+    { signal },
+  );
+
+  doc.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && copyMenuEl && !copyMenuEl.hidden) {
+        setCopyMenuOpen(false);
+        copyMenuTrigger?.focus();
+      }
     },
     { signal },
   );
@@ -960,8 +1417,10 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
   function setOutlines(enabled: boolean): void {
     if (showOutlines === enabled) return;
     showOutlines = enabled;
+    if (!showOutlines) hoveredNode = null;
     outlineBtn?.setAttribute('aria-pressed', showOutlines ? 'true' : 'false');
     root.dataset.outline = showOutlines ? 'true' : 'false';
+    syncNodeReadout();
     requestCanvasRender();
     emitKitEvent(root, 'tf-outline-toggle', { enabled: showOutlines });
   }
@@ -1068,7 +1527,9 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
   applyGridTypography(initialToken);
   axisControls?.syncFromWeightToken(initialToken);
   updateIdentityHeader(initialActiveCell?.textContent?.trim() || selection.char);
+  syncZoomUi();
   syncVariantUi();
+  syncInstancePickerFromCoords();
   ensureFaceForToken(initialToken);
   syncStackedDeckToActive();
   scrollFades.sync();
@@ -1081,6 +1542,7 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
 
   const dispose = (): void => {
     disposeWeightSelect?.();
+    disposeInstanceSelect?.();
     loadGeneration += 1;
     outlineFetchGen += 1;
     if (copyTimer) window.clearTimeout(copyTimer);
@@ -1089,6 +1551,9 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
     delete root.dataset.canvasReady;
     delete root.dataset.fontLoading;
     delete root.dataset.glyphScrubbed;
+    delete root.dataset.zoomed;
+    delete root.dataset.canvasPanning;
+    hoveredNode = null;
     if (renderRaf) window.cancelAnimationFrame(renderRaf);
     if (stableRaf1) window.cancelAnimationFrame(stableRaf1);
     if (stableRaf2) window.cancelAnimationFrame(stableRaf2);
@@ -1113,6 +1578,11 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
         lang: selection.lang,
         unicode: unicodeTagText(label),
         showOutlines,
+        showBbox,
+        showDirection,
+        zoom: viewport.zoom,
+        pan: { x: viewport.panX, y: viewport.panY },
+        activeCategory,
         axes: axisControls?.getCoords() ?? {},
         searchQuery: currentSearchQuery,
         protectionMode,
@@ -1161,6 +1631,21 @@ export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerH
     setSearch(query: string): void {
       applySearchFilter(query);
     },
+    setZoom(zoom: number): void {
+      zoomTo(zoom);
+    },
+    resetView(): void {
+      setViewport({ zoom: 1, panX: 0, panY: 0 });
+    },
+    setOverlays,
+    setInstance(name: string): boolean {
+      return applyNamedInstance(name);
+    },
+    setCategory(name: string | null): void {
+      setCategory(name);
+    },
+    copyGlyph,
+    getGlyphSvg,
     dispose,
   };
 }

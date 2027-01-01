@@ -74,13 +74,82 @@
 
   .tf-axis-control__head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
     font-size: var(--tf-text-xs);
     font-weight: 500;
     color: var(--tf-ink-60);
     font-variant-numeric: tabular-nums;
+  }
+
+  .tf-axis-control__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  .tf-axis-auto-btn {
+    height: 18px;
+    padding: 0 0.4rem;
+    border: 1px solid var(--tf-border-50);
+    border-radius: var(--tf-radius-pill);
+    background-color: var(--tf-bg);
+    color: var(--tf-ink-60);
+    font-family: var(--tf-font-ui);
+    font-size: 0.68rem;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .tf-axis-auto-btn[aria-pressed='true'] {
+    border-color: var(--tf-accent);
+    background-color: var(--tf-accent);
+    color: var(--tf-bg);
+  }
+
+  .tf-axis-play-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid var(--tf-border-50);
+    border-radius: var(--tf-radius-pill);
+    background-color: var(--tf-bg);
+    color: var(--tf-ink-60);
+    cursor: pointer;
+  }
+
+  .tf-axis-play-btn svg {
+    width: 11px;
+    height: 11px;
+    fill: currentColor;
+  }
+
+  .tf-axis-play-btn [data-icon='pause'],
+  .tf-axis-play-btn[aria-pressed='true'] [data-icon='play'] {
+    display: none;
+  }
+
+  .tf-axis-play-btn[aria-pressed='true'] [data-icon='pause'] {
+    display: block;
+  }
+
+  .tf-axis-play-btn[aria-pressed='true'] {
+    border-color: var(--tf-accent);
+    background-color: var(--tf-accent);
+    color: var(--tf-bg);
+  }
+
+  .tf-axis-auto-btn:focus-visible,
+  .tf-axis-play-btn:focus-visible {
+    outline: none;
+    border-color: var(--tf-ring);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--tf-ring) 38%, transparent);
   }
 
   :where(.tf-specimen-stack) .tf-toolbar-group {
@@ -109,7 +178,8 @@
   .tf-toolbar-group--layout,
   .tf-toolbar-group--opentype,
   .tf-toolbar-group--swatches,
-  .tf-toolbar-group--presets {
+  .tf-toolbar-group--presets,
+  .tf-toolbar-group--instances {
     align-items: center;
   }
 
@@ -152,7 +222,8 @@
       0 0 0 4px var(--tf-ring);
   }
 
-  .tf-preset-select {
+  .tf-preset-select,
+  .tf-instance-select {
     height: var(--tf-control-h-md);
     padding: 0 0.5rem;
     border: 1px solid var(--tf-border-50);
@@ -162,10 +233,11 @@
     font-family: var(--tf-font-ui);
     font-size: var(--tf-text-xs);
     cursor: pointer;
-    max-width: 9rem;
+    max-width: 9.5rem;
   }
 
-  .tf-preset-select:focus-visible {
+  .tf-preset-select:focus-visible,
+  .tf-instance-select:focus-visible {
     outline: none;
     border-color: var(--tf-ring);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--tf-ring) 38%, transparent);

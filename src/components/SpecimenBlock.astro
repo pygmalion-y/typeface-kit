@@ -14,7 +14,7 @@ import type {
 } from '../lib/specimen-schema';
 import { formatFontVariationSettings } from '../lib/specimen-editor';
 import type { KitControlClassNames } from '../types/class-names';
-import type { VariableAxisConfig } from '../types/font-source';
+import type { FontNamedInstance, VariableAxisConfig } from '../types/font-source';
 import { formatTemplate, mergeSpecimenLabels, type SpecimenLabels } from '../types/labels';
 
 interface Props {
@@ -24,6 +24,7 @@ interface Props {
   total: number;
   weightSet: ResolvedWeightSet;
   axes?: readonly VariableAxisConfig[];
+  namedInstances?: readonly FontNamedInstance[];
   toolbar?: SpecimenToolbarOptions;
   chrome?: SpecimenChromeMode;
   density?: SpecimenDensity;
@@ -46,6 +47,7 @@ const {
   total,
   weightSet,
   axes = [],
+  namedInstances = [],
   toolbar = {},
   chrome = 'visible',
   density = 'comfortable',
@@ -72,14 +74,17 @@ const weightListboxId = `${idBase}-weight-listbox`;
 const lsEm = block.letterSpacingEm;
 const formatLs = (em: number) => `${em.toFixed(3)}em`;
 
+const isWaterfall = block.mode === 'waterfall';
 const showWeight = toolbar.weight !== false;
-const showSize = toolbar.size !== false;
+const showSize = !isWaterfall && toolbar.size !== false;
 const showLineHeight = toolbar.lineHeight !== false;
 const showLetterSpacing = toolbar.letterSpacing !== false;
 const showAlign = toolbar.align !== false;
-const showColumnButtons = block.mode !== 'word' && toolbar.columns !== false;
+const showColumnButtons = block.mode !== 'word' && !isWaterfall && toolbar.columns !== false;
 const showOpenType = toolbar.openType !== false;
 const showAxes = Boolean(toolbar.axes && axes.length > 0);
+const showInstances =
+  namedInstances.length > 0 && toolbar.instances !== false && (toolbar.instances === true || showAxes);
 const swatches = toolbar.swatches ?? [];
 const presets = toolbar.presets ?? [];
 const showSyncToggle = Boolean(toolbar.syncToggle && syncGroup);
@@ -87,6 +92,8 @@ const showMobileDrawer = Boolean(toolbar.mobileDrawer);
 const hasExtraChrome = Boolean(
   toolbar.direction ||
     toolbar.writingMode ||
+    toolbar.textCase ||
+    toolbar.kerning ||
     toolbar.invert ||
     toolbar.reset ||
     toolbar.copyCss ||
@@ -122,17 +129,40 @@ if (block.inkPadding) {
   editorStyle['--tf-editor-ink-padding'] = block.inkPadding;
 }
 if (prefit) editorStyle['--tf-editor-prefit-size'] = prefit.css;
+const hasOpszAxis = axes.some((a) => a.tag === 'opsz');
 // Only bake `wght` into `font-variation-settings` when axis sliders are rendered;
-// otherwise let CSS `font-weight` control `wght` without being overridden.
-const effectiveVariationAxes = showAxes
-  ? block.axisValues
-  : Object.fromEntries(Object.entries(block.axisValues).filter(([tag]) => tag !== 'wght'));
+// omit `opsz` when `autoOpsz` is active so native `font-optical-sizing: auto` takes effect.
+const effectiveVariationAxes = Object.fromEntries(
+  Object.entries(block.axisValues).filter(([tag]) => {
+    if (tag === 'wght' && !showAxes) return false;
+    if (tag === 'opsz' && block.autoOpsz) return false;
+    return true;
+  }),
+);
 if (Object.keys(effectiveVariationAxes).length > 0) {
   editorStyle['--tf-editor-font-variation-settings'] = formatFontVariationSettings(effectiveVariationAxes);
+}
+if (hasOpszAxis) {
+  editorStyle['--tf-editor-font-optical-sizing'] = block.autoOpsz ? 'auto' : 'none';
+}
+if (block.textCase !== 'none') {
+  editorStyle['--tf-editor-text-transform'] = block.textCase;
+}
+if (!block.kerning) {
+  editorStyle['--tf-editor-font-kerning'] = 'none';
 }
 if (block.writingMode) {
   editorStyle['--tf-editor-writing-mode'] = block.writingMode;
 }
+
+const caseBadge =
+  block.textCase === 'uppercase'
+    ? 'AA'
+    : block.textCase === 'lowercase'
+      ? 'aa'
+      : block.textCase === 'capitalize'
+        ? 'Ab'
+        : 'Aa';
 
 const weightAriaLabel = formatTemplate(labels.weightAriaTemplate, {
   prefix: labels.weightPrefix,
@@ -153,6 +183,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
   data-weight-prefix={labels.weightPrefix}
   data-label-css-copied={labels.cssCopied}
   data-label-edit-value={labels.editValueAria}
+  data-label-axis-play={labels.axisPlay}
+  data-label-axis-pause={labels.axisPause}
   data-locale={locale}
 >
   <div
@@ -243,6 +275,26 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
       ) : null}
     </div>
     <div class:list={['tf-toolbar-chrome', 'toolbar-basic-chrome', classNames?.specimenChrome]} data-part="toolbar-chrome">
+      {showInstances ? (
+        <div
+          class="tf-toolbar-group tf-toolbar-group--instances"
+          style={resolvedOrder.custom ? `order: ${resolvedOrder.chrome.instances}` : undefined}
+        >
+          <select
+            class:list={['tf-instance-select', classNames?.specimenInstances]}
+            data-part="instances"
+            data-role="instance-select"
+            aria-label={labels.instancesLabel}
+          >
+            <option value="">{labels.instancesLabel}</option>
+            {namedInstances.map((inst) => (
+              <option value={inst.name} data-instance-coords={JSON.stringify(inst.coordinates)}>
+                {inst.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
       {presets.length > 0 ? (
         <div
           class="tf-toolbar-group tf-toolbar-group--presets"
@@ -395,6 +447,32 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
                   ↕
                 </button>
               ) : null}
+              {toolbar.textCase ? (
+                <button
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
+                  data-role="case-toggle"
+                  type="button"
+                  title={labels.textCaseToggle}
+                  aria-label={labels.textCaseToggle}
+                  aria-pressed={block.textCase !== 'none' ? 'true' : 'false'}
+                >
+                  {caseBadge}
+                </button>
+              ) : null}
+              {toolbar.kerning ? (
+                <button
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
+                  data-role="kerning-toggle"
+                  type="button"
+                  title={labels.kerningToggle}
+                  aria-label={labels.kerningToggle}
+                  aria-pressed={block.kerning ? 'true' : 'false'}
+                >
+                  AV
+                </button>
+              ) : null}
               {toolbar.invert ? (
                 <button
                   class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
@@ -511,7 +589,33 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
           <label class="tf-axis-control" for={axisId}>
             <span class="tf-axis-control__head">
               <span>{axis.label} ({axis.tag})</span>
-              <output for={axisId} data-axis-output={axis.tag}>{val}</output>
+              <span class="tf-axis-control__meta">
+                {axis.tag === 'opsz' ? (
+                  <button
+                    type="button"
+                    class="tf-axis-auto-btn"
+                    data-role="opsz-auto"
+                    aria-pressed={block.autoOpsz ? 'true' : 'false'}
+                  >
+                    {labels.opszAuto}
+                  </button>
+                ) : null}
+                {toolbar.animateAxes ? (
+                  <button
+                    type="button"
+                    class="tf-axis-play-btn"
+                    data-role="axis-play"
+                    data-axis-tag={axis.tag}
+                    aria-pressed="false"
+                    aria-label={labels.axisPlay}
+                    title={labels.axisPlay}
+                  >
+                    <KitIcon name="play" useSprite data-icon="play" />
+                    <KitIcon name="pause" useSprite data-icon="pause" />
+                  </button>
+                ) : null}
+                <output for={axisId} data-axis-output={axis.tag}>{val}</output>
+              </span>
             </span>
             <input
               id={axisId}
@@ -529,35 +633,95 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
     </div>
   ) : null}
   <span class="tf-sr-only" data-role="copy-status" role="status" aria-live="polite"></span>
-  <div
-    class:list={['tf-specimen-editor', 'specimen-editor', 'tf-specimen-editor--static', 'specimen-editor--static', classNames?.specimenEditor]}
-    data-part="editor"
-    contenteditable="true"
-    spellcheck="false"
-    role="textbox"
-    dir={block.dir}
-    aria-multiline={block.mode === 'word' ? 'false' : 'true'}
-    aria-label={editorAriaLabel}
-    data-editor
-    data-mode={block.mode}
-    data-cols={String(block.columns)}
-    data-align={block.align}
-    data-writing-mode={block.writingMode}
-    data-fit={block.fit.enabled ? 'true' : 'false'}
-    data-prefit={prefit ? 'true' : undefined}
-    data-prefit-em={prefit ? String(prefit.em) : undefined}
-    data-fit-min={String(block.fit.min)}
-    data-fit-max={String(block.fit.max)}
-    data-fit-scale={String(block.fit.scale)}
-    data-weight={block.weightValue}
-    data-weight-set={String(block.weightSet)}
-    data-initial-lang={block.lang ?? ''}
-    data-ot-tags={block.featureTags.join(',')}
-    data-ot-off-tags={block.disabledFeatureTags.length > 0 ? block.disabledFeatureTags.join(',') : undefined}
-    data-ls-em={lsEm === null ? 'false' : 'true'}
-    lang={block.lang}
-    style={editorStyle}
-  >{block.text}</div>
+  {isWaterfall ? (
+    <div
+      class:list={['tf-waterfall', classNames?.specimenWaterfall]}
+      data-part="waterfall"
+      data-role="waterfall"
+      dir={block.dir}
+      lang={block.lang}
+      style={editorStyle}
+    >
+      {block.waterfallSizes.map((sizePx, rowIdx) =>
+        rowIdx === 0 ? (
+          <div
+            class:list={['tf-waterfall-row', 'tf-waterfall-row--primary', classNames?.specimenWaterfallRow]}
+            data-part="waterfall-row"
+            style={`--tf-waterfall-size: ${sizePx}px`}
+          >
+            <span class="tf-waterfall-label" data-part="waterfall-label" aria-hidden="true">{sizePx}px</span>
+            <div
+              class:list={['tf-specimen-editor', 'specimen-editor', 'tf-specimen-editor--static', 'specimen-editor--static', classNames?.specimenEditor]}
+              data-part="editor"
+              contenteditable="true"
+              spellcheck="false"
+              role="textbox"
+              dir={block.dir}
+              aria-multiline="true"
+              aria-label={editorAriaLabel}
+              data-editor
+              data-mode={block.mode}
+              data-cols="1"
+              data-align={block.align}
+              data-writing-mode={block.writingMode}
+              data-auto-opsz={block.autoOpsz ? 'true' : 'false'}
+              data-fit="false"
+              data-fit-min={String(block.fit.min)}
+              data-fit-max={String(block.fit.max)}
+              data-fit-scale={String(block.fit.scale)}
+              data-weight={block.weightValue}
+              data-weight-set={String(block.weightSet)}
+              data-initial-lang={block.lang ?? ''}
+              data-ot-tags={block.featureTags.join(',')}
+              data-ot-off-tags={block.disabledFeatureTags.length > 0 ? block.disabledFeatureTags.join(',') : undefined}
+              data-ls-em={lsEm === null ? 'false' : 'true'}
+              lang={block.lang}
+            >{block.text}</div>
+          </div>
+        ) : (
+          <div
+            class:list={['tf-waterfall-row', classNames?.specimenWaterfallRow]}
+            data-part="waterfall-row"
+            style={`--tf-waterfall-size: ${sizePx}px`}
+          >
+            <span class="tf-waterfall-label" data-part="waterfall-label" aria-hidden="true">{sizePx}px</span>
+            <div class="tf-waterfall-sample" data-part="waterfall-sample" data-waterfall-sample aria-hidden="true">{block.text}</div>
+          </div>
+        ),
+      )}
+    </div>
+  ) : (
+    <div
+      class:list={['tf-specimen-editor', 'specimen-editor', 'tf-specimen-editor--static', 'specimen-editor--static', classNames?.specimenEditor]}
+      data-part="editor"
+      contenteditable="true"
+      spellcheck="false"
+      role="textbox"
+      dir={block.dir}
+      aria-multiline={block.mode === 'word' ? 'false' : 'true'}
+      aria-label={editorAriaLabel}
+      data-editor
+      data-mode={block.mode}
+      data-cols={String(block.columns)}
+      data-align={block.align}
+      data-writing-mode={block.writingMode}
+      data-auto-opsz={block.autoOpsz ? 'true' : 'false'}
+      data-fit={block.fit.enabled ? 'true' : 'false'}
+      data-prefit={prefit ? 'true' : undefined}
+      data-prefit-em={prefit ? String(prefit.em) : undefined}
+      data-fit-min={String(block.fit.min)}
+      data-fit-max={String(block.fit.max)}
+      data-fit-scale={String(block.fit.scale)}
+      data-weight={block.weightValue}
+      data-weight-set={String(block.weightSet)}
+      data-initial-lang={block.lang ?? ''}
+      data-ot-tags={block.featureTags.join(',')}
+      data-ot-off-tags={block.disabledFeatureTags.length > 0 ? block.disabledFeatureTags.join(',') : undefined}
+      data-ls-em={lsEm === null ? 'false' : 'true'}
+      lang={block.lang}
+      style={editorStyle}
+    >{block.text}</div>
+  )}
   {hasAfterEditor ? (
     <div class="tf-after-editor-slot" data-part="slot-after-editor" data-slot-target="after-editor"><slot name="after-editor" /></div>
   ) : null}
