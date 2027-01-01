@@ -65,7 +65,7 @@
     "lint:css": "stylelint \"src/**/*.css\"",
     "format": "prettier --write \"src/**/*.css\"",
     "format:check": "prettier --check \"src/**/*.css\"",
-    "prepublishOnly": "npm run build && npm run typecheck && npm run lint:css && npm test"
+    "prepublishOnly": "npm run build && npm run typecheck && npm run lint:css && npm run format:check && npm test"
   },
   "exports": {
     ".": {

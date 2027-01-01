@@ -129,17 +129,23 @@
     border: 1px solid var(--tf-border-50);
     cursor: pointer;
     position: relative;
-    transition: transform 0.14s var(--tf-ease-out), box-shadow 0.14s var(--tf-ease-out);
+    transition:
+      transform 0.14s var(--tf-ease-out),
+      box-shadow 0.14s var(--tf-ease-out);
   }
 
   .tf-swatch-btn[aria-pressed='true'] {
-    box-shadow: 0 0 0 2px var(--tf-bg), 0 0 0 3.5px var(--tf-accent);
+    box-shadow:
+      0 0 0 2px var(--tf-bg),
+      0 0 0 3.5px var(--tf-accent);
     transform: scale(1.08);
   }
 
   .tf-swatch-btn:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px var(--tf-bg), 0 0 0 4px var(--tf-ring);
+    box-shadow:
+      0 0 0 2px var(--tf-bg),
+      0 0 0 4px var(--tf-ring);
   }
 
   .tf-preset-select {
@@ -383,7 +389,10 @@
     display: none;
   }
 
-  :is(.tf-specimen-stack .tf-specimen-block[data-chrome='shy'], .tf-specimen-stack.tf-specimen-block[data-chrome='shy']) {
+  :is(
+    .tf-specimen-stack .tf-specimen-block[data-chrome='shy'],
+    .tf-specimen-stack.tf-specimen-block[data-chrome='shy']
+  ) {
     &:is(:hover, :focus-within, [data-specimen-active='true'], :has(.tf-dropdown-trigger[aria-expanded='true'])) {
       &
         :is(
@@ -460,7 +469,9 @@
     background-color: color-mix(in srgb, var(--tf-bg) 92%, transparent);
     backdrop-filter: blur(10px);
     box-shadow: var(--tf-dropdown-shadow);
-    transition: opacity var(--tf-toolbar-fade) var(--tf-toolbar-ease), transform var(--tf-toolbar-fade) var(--tf-toolbar-ease);
+    transition:
+      opacity var(--tf-toolbar-fade) var(--tf-toolbar-ease),
+      transform var(--tf-toolbar-fade) var(--tf-toolbar-ease);
   }
 
   .tf-specimen-block[data-chrome='floating']:not(
@@ -532,7 +543,10 @@
       margin: 0;
     }
 
-    .tf-specimen-block[data-chrome='shy']:is([data-specimen-active='true'], :has(.tf-opentype-trigger[aria-expanded='true'])) {
+    .tf-specimen-block[data-chrome='shy']:is(
+        [data-specimen-active='true'],
+        :has(.tf-opentype-trigger[aria-expanded='true'])
+      ) {
       & :is(.tf-toolbar-group--layout, .tf-toolbar-group--opentype) {
         display: flex;
       }
@@ -619,8 +633,7 @@
       flex: 1 1 100%;
     }
 
-    .tf-specimen-block[data-mobile-drawer-open='true']
-      :is(.tf-toolbar-group--slider-lh, .tf-toolbar-group--slider-ls) {
+    .tf-specimen-block[data-mobile-drawer-open='true'] :is(.tf-toolbar-group--slider-lh, .tf-toolbar-group--slider-ls) {
       display: flex;
       flex: 1 1 42%;
     }
@@ -638,12 +651,10 @@
       transition: opacity var(--tf-toolbar-fade) var(--tf-toolbar-ease);
     }
 
-    :is(.tf-specimen-stack .tf-specimen-block[data-chrome='shy'], .tf-specimen-stack.tf-specimen-block[data-chrome='shy']):is(
-        :hover,
-        :focus-within,
-        [data-specimen-active='true'],
-        :has(.tf-dropdown-trigger[aria-expanded='true'])
-      )
+    :is(
+        .tf-specimen-stack .tf-specimen-block[data-chrome='shy'],
+        .tf-specimen-stack.tf-specimen-block[data-chrome='shy']
+      ):is(:hover, :focus-within, [data-specimen-active='true'], :has(.tf-dropdown-trigger[aria-expanded='true']))
       .tf-toolbar-group--opentype {
       opacity: 1;
     }

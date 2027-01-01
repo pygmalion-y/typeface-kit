@@ -117,7 +117,6 @@ describe('v0.2 customization schema, resolution, labels, and sync runtime', () =
         editor,
         setActive: vi.fn(),
         handleResize: vi.fn(),
-        queueFit: vi.fn(),
         wantsFontSizeReadout: () => false,
         beginFit: () => null,
         endFit: vi.fn(),

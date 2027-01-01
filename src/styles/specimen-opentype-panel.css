@@ -297,15 +297,11 @@
   }
 
   /* Visual affordance for mutually-exclusive feature groups (radio-style dot + hairline pair divider) */
-  .tf-specimen-stack
-    .tf-opentype-group-list:has([data-exclusive-group])
-    .tf-opentype-option.tf-dropdown-row {
+  .tf-specimen-stack .tf-opentype-group-list:has([data-exclusive-group]) .tf-opentype-option.tf-dropdown-row {
     grid-template-columns: 0.55rem 2.85rem minmax(0, 1fr) auto;
   }
 
-  .tf-specimen-stack
-    .tf-opentype-group-list:has([data-exclusive-group])
-    .tf-opentype-option.tf-dropdown-row::before {
+  .tf-specimen-stack .tf-opentype-group-list:has([data-exclusive-group]) .tf-opentype-option.tf-dropdown-row::before {
     content: '';
     width: 0.4rem;
     height: 0.4rem;
@@ -464,13 +460,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .tf-specimen-stack
-      :is(
-        .tf-opentype-panel__action,
-        .tf-opentype-lang-chip,
-        .tf-opentype-option__tag,
-        .tf-opentype-option__preview,
-        .tf-opentype-option[data-exclusive-group]::before
-      ) {
+      :is(.tf-opentype-panel__action, .tf-opentype-lang-chip, .tf-opentype-option__tag, .tf-opentype-option__preview),
+    .tf-specimen-stack .tf-opentype-option[data-exclusive-group]::before {
       transition-duration: 0.01ms !important;
     }
   }
