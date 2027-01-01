@@ -4,6 +4,28 @@ All notable changes to `@pygmalion-y/typeface-kit` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-31
+
+### Added
+- **Theme presets & structural headless mode**: added `@pygmalion-y/typeface-kit/styles/themes/editorial.css` (warm paper, hairline borders, sharp radii, flat elevation), `@pygmalion-y/typeface-kit/styles/themes/brutalist.css` (stark polarity, zero radii, monospace chrome, offset hard shadows), and `@pygmalion-y/typeface-kit/styles/headless.css` (layout and functional state rules with zero opinionated colors, borders, or shadows).
+- **Stable `data-part` hooks & expanded `KitControlClassNames`**: added `data-part` attributes across `<Specimen />` / `<type-specimen>` and `<GlyphsInspector />` / `<glyph-inspector>` (both Astro SSR and standalone DOM renderers), plus 21 new optional host class hooks covering toolbars, sliders, button groups, swatches, presets, editors, canvas wrappers, search inputs, grids, and glyph cells.
+- **Toolbar group ordering**: added `toolbar.order` (`'metrics' | 'presets' | 'swatches' | 'layout' | 'openType'`) and `resolveSpecimenToolbarOrder()` so hosts can reorder toolbar chrome or move chrome groups ahead of metrics.
+- **`<glyph-inspector>` customization parity**:
+  - Added `layout` (`'split' | 'split-reverse' | 'stacked'`) and `density` (`'comfortable' | 'compact'`) props/attributes in Astro, Web Component, standalone renderer, and Vue adapter.
+  - Added 5 Light DOM slots (`toolbar-start`, `toolbar-end`, `canvas-actions`, `before-grid`, `after-grid`) preserved across standalone re-renders and reconciled safely in React/Vue.
+  - Added `GlyphInspectorControllerHandle` and imperative element methods (`getState()`, `selectGlyph()`, `setWeight()`, `setAxis()`, `setAxes()`, `toggleOutlines()`, `setSearch()`), multi-axis imperative setters in `axis-controls.ts`, and non-destructive `layout`/`density`/`fontFamily`/`selectedWeight` prop patching.
+- **Container-query responsive `<glyph-inspector>`**: added `container-type: inline-size; container-name: tf-gi;` on `.tf-gi-root`, parameterized layout tokens (`--tf-gi-layout-columns`, `--tf-gi-grid-cols`, `--tf-gi-canvas-height` and `-md`/`-sm` variants), and container-width helpers observed via `ResizeObserver` in `bind.ts` and `scroll-fades.ts`.
+
+### Changed
+- **Breaking:** `bindGlyphInspector(root)` now returns a `GlyphInspectorControllerHandle` (with `.dispose()` and imperative state methods) instead of a bare `() => void` cleanup function.
+- React adapter (`react-factory.ts` / `dist/react.js`) now supports `children`, object/callback `ref` and `elementRef`, and `React.forwardRef`, while Vue adapter (`vue-factory.ts`) forwards default slots and exposes imperative methods via `ctx.expose` on both `TypefaceSpecimen` and `GlyphsInspector`.
+
+### Fixed
+- Fixed Astro `<Specimen />` not forwarding `toolbar-start`, `toolbar-end`, and `after-editor` slots into `<SpecimenBlock />` (now supports shared slots and per-block indexed overrides such as `toolbar-end-0`, using `Astro.slots.render()` to prevent empty ghost slot divs).
+- Fixed Vue `TypefaceSpecimen` omitting v0.2.0 props (`chrome`, `density`, `syncGroup`, `syncFields`, `syncUrl`, `syncUrlPrefix`).
+- Fixed React/Vue Light DOM slot reconciliation errors on relocated `[data-slot]`/`[slot]` nodes by overriding `appendChild`, `insertBefore`, and `removeChild` on both `<type-specimen>` and `<glyph-inspector>`.
+- Fixed server/edge `endpoint` protection mode (`createGlyphOutlineHandler`) using `opentype.js`'s raw `variation.getTransform` instead of the spec-compliant TrueType `gvar` + IUP evaluator in `variable-glyph.ts`.
+
 ## [0.2.0] - 2026-12-31
 
 ### Added

@@ -111,12 +111,13 @@ for (const srcFile of tsFiles) {
 // 3. Emit direct framework entrypoints bound to optional peers
 writeFileSync(
   path.join(DIST_DIR, 'react.js'),
-  `import { createElement, useEffect, useRef } from 'react';
+  `import { createElement, forwardRef, useEffect, useRef } from 'react';
 import { createReactAdapters } from './adapters/react-factory.js';
 
 export { createReactAdapters };
 export const { TypefaceSpecimen, GlyphsInspector } = createReactAdapters({
   createElement,
+  forwardRef,
   useEffect,
   useRef,
 });
@@ -127,14 +128,22 @@ writeFileSync(
   path.join(DIST_DIR, 'react.d.ts'),
   `import type {
   GlyphInspectorAdapterProps,
+  ReactGlyphInspectorAdapterProps,
   ReactRuntimeLike,
+  ReactSpecimenAdapterProps,
   SpecimenAdapterProps,
 } from './adapters/react-factory.js';
 
 export { createReactAdapters } from './adapters/react-factory.js';
-export type { GlyphInspectorAdapterProps, ReactRuntimeLike, SpecimenAdapterProps };
-export declare function TypefaceSpecimen(props: SpecimenAdapterProps): unknown;
-export declare function GlyphsInspector(props: GlyphInspectorAdapterProps): unknown;
+export type {
+  GlyphInspectorAdapterProps,
+  ReactGlyphInspectorAdapterProps,
+  ReactRuntimeLike,
+  ReactSpecimenAdapterProps,
+  SpecimenAdapterProps,
+};
+export declare function TypefaceSpecimen(props: ReactSpecimenAdapterProps): unknown;
+export declare function GlyphsInspector(props: ReactGlyphInspectorAdapterProps): unknown;
 `,
   'utf8',
 );

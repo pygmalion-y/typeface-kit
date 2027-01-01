@@ -9,12 +9,17 @@ import { parseVariableFontStyleToken } from '../../lib/font-weight-token';
 import { computeGlyphSvgBox, opentypeCommandsToSvgD } from '../../lib/glyph-svg-path';
 import { formatGlyphMeta, unicodeTagText } from '../../lib/unicode-tag';
 import { DEFAULT_GLYPH_INSPECTOR_LABELS, formatTemplate } from '../../types/labels';
-import { emitKitEvent } from '../../types/events';
+import { emitKitEvent, type GlyphInspectorSelectOptions, type GlyphInspectorStateSnapshot } from '../../types/events';
 import { initKitSelect } from '../ui/select';
 import type { PrebakedGlyphOutlinesPayload, ProtectionMode } from '../../types/protection';
 import { bindVariableAxisControls, readPickerOptions } from './axis-controls';
 import { clearMetricLabels, ensureMetricLabelCache, updateMetricLabels } from './canvas-draw';
-import { GLYPH_INSPECTOR_MOBILE_MQ, GLYPH_INSPECTOR_STACKED_MQ } from './constants';
+import {
+  GLYPH_INSPECTOR_MOBILE_MQ,
+  GLYPH_INSPECTOR_STACKED_MQ,
+  isGlyphInspectorCompactWidth,
+  isGlyphInspectorStackedLayout,
+} from './constants';
 import {
   createDirectFontTransport,
   createEndpointOutlineTransport,
@@ -108,7 +113,18 @@ function readRuntimeLabels(root: HTMLElement): InspectorRuntimeLabels {
   };
 }
 
-export function bindGlyphInspector(root: HTMLElement): () => void {
+export interface GlyphInspectorControllerHandle {
+  getState(): GlyphInspectorStateSnapshot;
+  selectGlyph(charOrKey: string, options?: GlyphInspectorSelectOptions): boolean;
+  setWeight(token: string): void;
+  setAxis(tag: string, value: number): void;
+  setAxes(coords: Readonly<Record<string, number>>): void;
+  toggleOutlines(enabled?: boolean): void;
+  setSearch(query: string): void;
+  dispose(): void;
+}
+
+export function bindGlyphInspector(root: HTMLElement): GlyphInspectorControllerHandle {
   const doc = root.ownerDocument;
   const prefix = root.dataset.prefix?.trim() ?? '';
   const escapedPrefix = prefix ? (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(prefix) : prefix) : '';
@@ -147,15 +163,37 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
   const emptyEl = root.querySelector<HTMLElement>('[data-glyph-empty]');
   const disposeWeightSelect = weightEl && weightEl.dataset.ssInit !== '1' ? initKitSelect(weightEl) : null;
 
-  const disposeAllEarly = () => {
+  const disposeAllEarly = (): void => {
     disposeWeightSelect?.();
     ac.abort();
   };
-  if (!sidebar || !canvas) return disposeAllEarly;
+  const makeNoopHandle = (): GlyphInspectorControllerHandle => ({
+    getState: () => ({
+      weightToken: root.dataset.initialGlyphWeight || '400',
+      glyph: root.dataset.initialGlyphChar || '',
+      label: root.dataset.initialGlyphChar || '',
+      resolve: (root.dataset.initialGlyphResolve as 'char' | 'name' | undefined) ?? 'char',
+      features: root.dataset.initialGlyphFeatures || '',
+      lang: root.dataset.initialGlyphLang || '',
+      unicode: unicodeTagText(root.dataset.initialGlyphChar || ''),
+      showOutlines: false,
+      axes: {},
+      searchQuery: '',
+      protectionMode,
+    }),
+    selectGlyph: () => false,
+    setWeight: () => {},
+    setAxis: () => {},
+    setAxes: () => {},
+    toggleOutlines: () => {},
+    setSearch: () => {},
+    dispose: disposeAllEarly,
+  });
+  if (!sidebar || !canvas) return makeNoopHandle();
   const sidebarEl: HTMLElement = sidebar;
   const canvasEl: HTMLCanvasElement = canvas;
   const ctx = canvasEl.getContext('2d');
-  if (!ctx) return disposeAllEarly;
+  if (!ctx) return makeNoopHandle();
   const ctx2: CanvasRenderingContext2D = ctx;
 
   const labels = readRuntimeLabels(root);
@@ -177,7 +215,7 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
     });
   } else if (protectionMode === 'endpoint') {
     const endpointUrl = root.dataset.outlineEndpoint ?? '';
-    if (!endpointUrl) return disposeAllEarly;
+    if (!endpointUrl) return makeNoopHandle();
     transport = createEndpointOutlineTransport({
       endpointUrl,
       token: root.dataset.outlineToken,
@@ -242,12 +280,16 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
   let selection: GlyphSelection = initialGlyphSelection(root, initialActiveCell, glyphVariants);
   let showOutlines = false;
   let currentWeightToken = root.dataset.initialGlyphWeight || '400';
+  let currentSearchQuery = '';
   let renderRaf = 0;
   let stableRaf1 = 0;
   let stableRaf2 = 0;
   const mobileInspectorMq = window.matchMedia(GLYPH_INSPECTOR_MOBILE_MQ);
   const stackedInspectorMq = window.matchMedia(GLYPH_INSPECTOR_STACKED_MQ);
-  let isMobileInspector = mobileInspectorMq.matches;
+  const computeCompact = () => isGlyphInspectorCompactWidth(root.clientWidth, mobileInspectorMq.matches);
+  const computeStacked = () => isGlyphInspectorStackedLayout(root.clientWidth, stackedInspectorMq.matches);
+  let isMobileInspector = computeCompact();
+  let wasStackedLayout = computeStacked();
 
   const canvasWrapper = sidebarEl.querySelector<HTMLElement>('.tf-gi-canvas-wrapper');
   canvasWrapper?.querySelectorAll('.metric-label').forEach((el) => el.remove());
@@ -648,7 +690,7 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
   const scrollFades = attachGlyphInspectorMobileScrollFades(root, signal);
 
   function syncStackedDeckToActive(): void {
-    if (!stackedInspectorMq.matches || !panelEl || !activeGlyphItem) return;
+    if (!computeStacked() || !panelEl || !activeGlyphItem) return;
     const shell = activeGlyphItem.closest<HTMLElement>('.tf-gi-category-shell');
     if (!shell || !panelEl.contains(shell)) return;
     const targetLeft = Math.max(0, shell.offsetLeft - panelEl.offsetLeft);
@@ -704,37 +746,37 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
     });
   }
 
-  if (searchInput) {
-    searchInput.addEventListener(
-      'input',
-      () => {
-        const query = searchInput.value.trim().toLowerCase();
-        const shells = Array.from(root.querySelectorAll<HTMLElement>('.tf-gi-category-shell'));
-        let totalVisible = 0;
-        for (const shell of shells) {
-          const items = Array.from(shell.querySelectorAll<HTMLElement>('.tf-gi-item'));
-          let visibleInCat = 0;
-          for (const item of items) {
-            if (!query) {
-              item.hidden = false;
-              visibleInCat += 1;
-              continue;
-            }
-            const char = (item.dataset.char ?? '').toLowerCase();
-            const text = (item.textContent ?? '').trim().toLowerCase();
-            const code = unicodeTagText(item.textContent?.trim() || item.dataset.char || '').toLowerCase();
-            const match = char.includes(query) || text.includes(query) || code.includes(query);
-            item.hidden = !match;
-            if (match) visibleInCat += 1;
-          }
-          shell.hidden = query.length > 0 && visibleInCat === 0;
-          totalVisible += visibleInCat;
+  function applySearchFilter(rawQuery: string): void {
+    currentSearchQuery = rawQuery;
+    if (searchInput && searchInput.value !== rawQuery) searchInput.value = rawQuery;
+    const query = rawQuery.trim().toLowerCase();
+    const shells = Array.from(root.querySelectorAll<HTMLElement>('.tf-gi-category-shell'));
+    let totalVisible = 0;
+    for (const shell of shells) {
+      const items = Array.from(shell.querySelectorAll<HTMLElement>('.tf-gi-item'));
+      let visibleInCat = 0;
+      for (const item of items) {
+        if (!query) {
+          item.hidden = false;
+          visibleInCat += 1;
+          continue;
         }
-        if (emptyEl) emptyEl.hidden = totalVisible > 0;
-        scrollFades.sync();
-      },
-      { signal },
-    );
+        const char = (item.dataset.char ?? '').toLowerCase();
+        const text = (item.textContent ?? '').trim().toLowerCase();
+        const code = unicodeTagText(item.textContent?.trim() || item.dataset.char || '').toLowerCase();
+        const match = char.includes(query) || text.includes(query) || code.includes(query);
+        item.hidden = !match;
+        if (match) visibleInCat += 1;
+      }
+      shell.hidden = query.length > 0 && visibleInCat === 0;
+      totalVisible += visibleInCat;
+    }
+    if (emptyEl) emptyEl.hidden = totalVisible > 0;
+    scrollFades.sync();
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', () => applySearchFilter(searchInput.value), { signal });
   }
 
   unicodeTagEl?.addEventListener(
@@ -905,32 +947,36 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
 
   statusRetryBtn?.addEventListener('click', () => ensureFaceForToken(currentWeightToken), { signal });
 
+  function applyWeightSelection(val: string, syncPicker = false): void {
+    currentWeightToken = val;
+    if (syncPicker) syncWeightPickerUi(val);
+    axisControls?.syncFromWeightToken(val);
+    applyGridTypography(val);
+    syncVariantUi();
+    ensureFaceForToken(val);
+    queueMicrotask(() => scrollFades.sync());
+  }
+
+  function setOutlines(enabled: boolean): void {
+    if (showOutlines === enabled) return;
+    showOutlines = enabled;
+    outlineBtn?.setAttribute('aria-pressed', showOutlines ? 'true' : 'false');
+    root.dataset.outline = showOutlines ? 'true' : 'false';
+    requestCanvasRender();
+    emitKitEvent(root, 'tf-outline-toggle', { enabled: showOutlines });
+  }
+
   weightEl?.addEventListener(
     'select-change',
     (e: Event) => {
       const val =
         (e as CustomEvent<{ value: string }>).detail?.value ?? root.dataset.initialGlyphWeight ?? '400';
-      currentWeightToken = val;
-      axisControls?.syncFromWeightToken(val);
-      applyGridTypography(val);
-      syncVariantUi();
-      ensureFaceForToken(val);
-      queueMicrotask(() => scrollFades.sync());
+      applyWeightSelection(val, false);
     },
     { signal },
   );
 
-  outlineBtn?.addEventListener(
-    'click',
-    () => {
-      showOutlines = !showOutlines;
-      outlineBtn.setAttribute('aria-pressed', showOutlines ? 'true' : 'false');
-      root.dataset.outline = showOutlines ? 'true' : 'false';
-      requestCanvasRender();
-      emitKitEvent(root, 'tf-outline-toggle', { enabled: showOutlines });
-    },
-    { signal },
-  );
+  outlineBtn?.addEventListener('click', () => setOutlines(!showOutlines), { signal });
 
   window.addEventListener('resize', onViewportResize, { signal });
   window.visualViewport?.addEventListener('resize', onViewportResize, { signal });
@@ -950,7 +996,7 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
   mobileInspectorMq.addEventListener(
     'change',
     () => {
-      isMobileInspector = mobileInspectorMq.matches;
+      isMobileInspector = computeCompact();
       requestCanvasRender();
     },
     { signal },
@@ -958,7 +1004,9 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
   stackedInspectorMq.addEventListener(
     'change',
     () => {
-      if (stackedInspectorMq.matches) {
+      const nowStacked = computeStacked();
+      wasStackedLayout = nowStacked;
+      if (nowStacked) {
         queueMicrotask(() => {
           syncStackedDeckToActive();
           scrollFades.sync();
@@ -968,15 +1016,25 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
     { signal },
   );
 
-  let resizeObserver: ResizeObserver | null = null;
-  if (canvasWrapper) {
-    resizeObserver = new ResizeObserver(() => {
-      invalidateCanvasSize();
-      requestCanvasRender();
+  const resizeObserver = new ResizeObserver(() => {
+    const nextCompact = computeCompact();
+    const nowStacked = computeStacked();
+    const enteredStacked = !wasStackedLayout && nowStacked;
+    isMobileInspector = nextCompact;
+    wasStackedLayout = nowStacked;
+    invalidateCanvasSize();
+    requestCanvasRender();
+    if (enteredStacked) {
+      queueMicrotask(() => {
+        syncStackedDeckToActive();
+        scrollFades.sync();
+      });
+    } else {
       scrollFades.sync();
-    });
-    resizeObserver.observe(canvasWrapper);
-  }
+    }
+  });
+  resizeObserver.observe(root);
+  if (canvasWrapper) resizeObserver.observe(canvasWrapper);
 
   let viewObserver: IntersectionObserver | null = null;
   if (typeof IntersectionObserver !== 'undefined') {
@@ -1021,7 +1079,7 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
     glyph: initialActiveCell?.textContent?.trim() || selection.char,
   });
 
-  return () => {
+  const dispose = (): void => {
     disposeWeightSelect?.();
     loadGeneration += 1;
     outlineFetchGen += 1;
@@ -1038,8 +1096,71 @@ export function bindGlyphInspector(root: HTMLElement): () => void {
     transport.clear();
     scrollFades.disconnect();
     viewObserver?.disconnect();
-    resizeObserver?.disconnect();
+    resizeObserver.disconnect();
     themeObserver.disconnect();
     ac.abort();
+  };
+
+  return {
+    getState(): GlyphInspectorStateSnapshot {
+      const label = activeGlyphItem?.textContent?.trim() || selection.char;
+      return {
+        weightToken: currentWeightToken,
+        glyph: selection.char,
+        label,
+        resolve: selection.resolve,
+        features: selection.features,
+        lang: selection.lang,
+        unicode: unicodeTagText(label),
+        showOutlines,
+        axes: axisControls?.getCoords() ?? {},
+        searchQuery: currentSearchQuery,
+        protectionMode,
+      };
+    },
+    selectGlyph(charOrKey: string, options?: GlyphInspectorSelectOptions): boolean {
+      const wantedCategory = options?.category?.trim().toLowerCase();
+      const wantedFeatures = options?.features?.trim();
+      const wantedLang = options?.lang?.trim();
+      const shells = Array.from(root.querySelectorAll<HTMLElement>('.tf-gi-category-shell'));
+      for (const shell of shells) {
+        if (wantedCategory) {
+          const title = shell.querySelector('.tf-gi-category-title')?.textContent?.trim().toLowerCase() ?? '';
+          if (title !== wantedCategory) continue;
+        }
+        const grid = shell.querySelector<HTMLElement>('.tf-gi-grid');
+        if (wantedFeatures !== undefined && (grid?.dataset.features?.trim() ?? '') !== wantedFeatures) continue;
+        if (wantedLang !== undefined && (grid?.dataset.lang?.trim() ?? '') !== wantedLang) continue;
+        const items = Array.from(shell.querySelectorAll<HTMLElement>('.tf-gi-item'));
+        const match = items.find(
+          (item) => item.dataset.char === charOrKey || item.textContent?.trim() === charOrKey,
+        );
+        if (match) {
+          selectGlyphItem(match);
+          syncStackedDeckToActive();
+          return true;
+        }
+      }
+      return false;
+    },
+    setWeight(token: string): void {
+      if (!token) return;
+      applyWeightSelection(token, true);
+    },
+    setAxis(tag: string, value: number): void {
+      if (!axisControls || !tag || !Number.isFinite(value)) return;
+      axisControls.setAxis(tag, value);
+    },
+    setAxes(coords: Readonly<Record<string, number>>): void {
+      if (!axisControls) return;
+      axisControls.setCoords(coords);
+    },
+    toggleOutlines(enabled?: boolean): void {
+      setOutlines(enabled !== undefined ? enabled : !showOutlines);
+    },
+    setSearch(query: string): void {
+      applySearchFilter(query);
+    },
+    dispose,
   };
 }

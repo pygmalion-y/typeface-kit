@@ -15,6 +15,8 @@ import {
   normalizeVariableAxes,
   type GlyphCategory,
   type GlyphCellRef,
+  type GlyphInspectorDensity,
+  type GlyphInspectorLayout,
   type GlyphVariableFont,
 } from '../lib/glyph-inspector-model';
 import { serializeJsonForScript } from '../lib/serialize-json';
@@ -52,6 +54,8 @@ interface Props {
   glyphIds?: GlyphIdTable | null;
   canvasCursor?: string;
   searchable?: boolean;
+  layout?: GlyphInspectorLayout;
+  density?: GlyphInspectorDensity;
   locale?: string;
   labels?: Partial<GlyphInspectorLabels>;
   protection?: ProtectionConfig;
@@ -77,6 +81,8 @@ const {
   glyphIds: glyphIdsProp,
   canvasCursor: canvasCursorProp,
   searchable = false,
+  layout = 'split',
+  density = 'comfortable',
   locale = 'en',
   labels: labelsProp,
   protection = { enabled: false },
@@ -204,6 +210,11 @@ const runtimeLabelsJson = JSON.stringify({
   metrics: labels.metrics,
 });
 const primaryFaceId = variableFontForClient?.faceId ?? fontSource?.faces[0]?.id ?? 'roman';
+const hasToolbarStart = Astro.slots.has('toolbar-start');
+const hasToolbarEnd = Astro.slots.has('toolbar-end');
+const hasCanvasActions = Astro.slots.has('canvas-actions');
+const hasBeforeGrid = Astro.slots.has('before-grid');
+const hasAfterGrid = Astro.slots.has('after-grid');
 const prebakedJson =
   protection.enabled && protection.glyphOutlines === 'prebaked-json' && prebakedData
     ? serializeJsonForScript(prebakedData)
@@ -217,6 +228,8 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
   data-nosnippet
   data-locale={locale}
   data-prefix={idPrefix}
+  data-layout={layout !== 'split' ? layout : undefined}
+  data-density={density !== 'comfortable' ? density : undefined}
   data-protection-mode={protectionMode}
   data-primary-face-id={primaryFaceId}
   data-font-url={fontUrl}
@@ -242,10 +255,13 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
   }}
 >
   {prebakedJson ? <script type="application/json" data-glyph-prebaked is:inline set:html={prebakedJson} /> : null}
-  <div class="tf-gi-row glyph-component-row">
-    <div class="tf-gi-sidebar glyph-sidebar" id={`${idPrefix}-glyph-sidebar`}>
-      <div class="tf-gi-toolbar inspector-toolbar">
-        <div class="tf-gi-controls inspector-controls tf-toolbar-cluster toolbar-control-cluster">
+  <div class:list={['tf-gi-row', 'glyph-component-row', classNames?.inspectorRow]} data-part="row" data-layout={layout !== 'split' ? layout : undefined}>
+    <div class:list={['tf-gi-sidebar', 'glyph-sidebar', classNames?.inspectorSidebar]} id={`${idPrefix}-glyph-sidebar`} data-part="sidebar">
+      <div class:list={['tf-gi-toolbar', 'inspector-toolbar', classNames?.inspectorToolbar]} data-part="toolbar">
+        {hasToolbarStart ? (
+          <div class="tf-gi-slot tf-gi-slot--toolbar-start" data-part="slot-toolbar-start" data-slot-target="toolbar-start"><slot name="toolbar-start" /></div>
+        ) : null}
+        <div class:list={['tf-gi-controls', 'inspector-controls', 'tf-toolbar-cluster', 'toolbar-control-cluster', classNames?.inspectorControls]} data-part="controls">
           {weightOptions.length > 1 ? (
             <KitDropdownSelect
               id={`${idPrefix}-gi-weight`}
@@ -283,9 +299,12 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
             </span>
           ) : null}
         </div>
+        {hasToolbarEnd ? (
+          <div class="tf-gi-slot tf-gi-slot--toolbar-end" data-part="slot-toolbar-end" data-slot-target="toolbar-end"><slot name="toolbar-end" /></div>
+        ) : null}
       </div>
       {primaryAxis ? (
-        <div class="tf-gi-axes-stack">
+        <div class:list={['tf-gi-axes-stack', classNames?.inspectorAxes]} data-part="axes">
           <div class="tf-gi-axis-scrubber glyph-axis-scrubber" data-glyph-axis-scrubber>
             <div class="tf-gi-axis-labels glyph-axis-scrubber-labels">
               <label for={`${idPrefix}-axis-slider`}>{formatAxisLabel(primaryAxis.label)}</label>
@@ -343,22 +362,26 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
           })}
         </div>
       ) : null}
-      <div class="tf-gi-canvas-wrapper inspector-canvas-wrapper" style={{ '--tf-gi-canvas-cursor': canvasCursor }}>
-        <div class="tf-gi-canvas-header inspector-canvas-header">
+      <div class:list={['tf-gi-canvas-wrapper', 'inspector-canvas-wrapper', classNames?.inspectorCanvasWrapper]} data-part="canvas-wrapper" style={{ '--tf-gi-canvas-cursor': canvasCursor }}>
+        <div class="tf-gi-canvas-header inspector-canvas-header" data-part="canvas-header">
           <div class="tf-gi-canvas-identity inspector-canvas-identity">
             <button
               type="button"
               class="tf-gi-unicode-tag unicode-tag"
+              data-part="unicode-tag"
               id={`${idPrefix}-inspector-unicode`}
               data-role="unicode-tag"
               title={labels.copyHint}
             >{initialUnicodeTag}</button>
-            <span class="tf-gi-meta-detail glyph-meta-detail" id={`${idPrefix}-inspector-meta`} data-role="meta-detail" hidden={!initialMetaText}>
+            <span class="tf-gi-meta-detail glyph-meta-detail" data-part="meta-detail" id={`${idPrefix}-inspector-meta`} data-role="meta-detail" hidden={!initialMetaText}>
               {initialMetaText}
             </span>
             <span class="tf-sr-only sr-only" id={`${idPrefix}-copy-status`} data-role="copy-status" role="status" aria-live="polite"></span>
           </div>
-          <div class="tf-gi-outline-legend outline-legend" aria-label={labels.legendAria}>
+          {hasCanvasActions ? (
+            <div class="tf-gi-slot tf-gi-slot--canvas-actions" data-part="slot-canvas-actions" data-slot-target="canvas-actions"><slot name="canvas-actions" /></div>
+          ) : null}
+          <div class="tf-gi-outline-legend outline-legend" data-part="outline-legend" aria-label={labels.legendAria}>
             <span class="tf-gi-outline-legend__item outline-legend__item">
               <span class="tf-gi-outline-legend__swatch tf-gi-outline-legend__swatch--corner outline-legend__swatch outline-legend__swatch--corner" aria-hidden="true"></span>
               <span>{labels.nodeCorner}</span>
@@ -386,7 +409,8 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
           </button>
         </div>
         <canvas
-          class="tf-gi-canvas glyph-inspector-canvas"
+          class:list={['tf-gi-canvas', 'glyph-inspector-canvas', classNames?.inspectorCanvas]}
+          data-part="canvas"
           id={`${idPrefix}-glyph-canvas`}
           data-role="canvas"
           role="img"
@@ -396,12 +420,16 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
         <p class="tf-sr-only sr-only" id={`${idPrefix}-canvas-desc`} data-role="canvas-desc"></p>
       </div>
     </div>
-    <div class="tf-gi-panel-shell glyph-inspector-panel-shell">
+    <div class="tf-gi-panel-shell glyph-inspector-panel-shell" data-part="panel-shell">
+      {hasBeforeGrid ? (
+        <div class="tf-gi-slot tf-gi-slot--before-grid" data-part="slot-before-grid" data-slot-target="before-grid"><slot name="before-grid" /></div>
+      ) : null}
       {searchable ? (
         <div class="tf-gi-search-wrap">
           <input
             type="search"
-            class="tf-gi-search"
+            class:list={['tf-gi-search', classNames?.inspectorSearch]}
+            data-part="search"
             data-glyph-search
             placeholder={labels.searchPlaceholder}
             aria-label={labels.searchAria}
@@ -410,7 +438,8 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
       ) : null}
       <p class="tf-gi-empty" data-glyph-empty hidden>{labels.noMatches}</p>
       <div
-        class="tf-gi-panel glyph-inspector-panel"
+        class:list={['tf-gi-panel', 'glyph-inspector-panel', classNames?.inspectorPanel]}
+        data-part="panel"
         role="region"
         aria-label={labels.panelAria}
         style={{ fontFamily }}
@@ -423,7 +452,8 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
             <div class="tf-gi-category-stage glyph-category-stage">
               <div class="tf-gi-category glyph-category">
                 <div
-                  class="tf-gi-grid glyph-grid"
+                  class:list={['tf-gi-grid', 'glyph-grid', classNames?.inspectorGrid]}
+                  data-part="grid"
                   role="group"
                   aria-labelledby={`${idPrefix}-cat-${categoryIndex}`}
                   lang={cat.lang}
@@ -438,7 +468,8 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
                     const isActive = categoryIndex === initial.category && cellIndex === initial.cell;
                     return (
                       <div
-                        class="tf-gi-item glyph-item"
+                        class:list={['tf-gi-item', 'glyph-item', classNames?.inspectorCell]}
+                        data-part="cell"
                         role="button"
                         tabindex={isActive ? '0' : '-1'}
                         aria-pressed={isActive ? 'true' : 'false'}
@@ -472,6 +503,9 @@ const ariaSeparator = locale.toLowerCase().startsWith('zh') ? '：' : ': ';
           </div>
         ))}
       </div>
+      {hasAfterGrid ? (
+        <div class="tf-gi-slot tf-gi-slot--after-grid" data-part="slot-after-grid" data-slot-target="after-grid"><slot name="after-grid" /></div>
+      ) : null}
     </div>
   </div>
 </glyph-inspector>

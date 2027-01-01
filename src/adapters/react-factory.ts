@@ -19,16 +19,40 @@ export interface ReactRefLike<T> {
   current: T;
 }
 
+export type ReactRefProp<T> = ReactRefLike<T | null> | ((el: T | null) => void) | null;
+
 export interface ReactRuntimeLike {
-  createElement: (type: string, props?: Record<string, unknown> | null) => unknown;
+  createElement: (type: string, props?: Record<string, unknown> | null, ...children: unknown[]) => unknown;
   useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => void;
   useRef: <T>(initial: T) => ReactRefLike<T>;
+  forwardRef?: <T, P>(render: (props: P, ref: unknown) => unknown) => unknown;
 }
+
+export type ReactSpecimenAdapterProps = SpecimenAdapterProps & {
+  children?: unknown;
+  ref?: ReactRefProp<TypefaceSpecimenElement>;
+  elementRef?: ReactRefProp<TypefaceSpecimenElement>;
+};
+
+export type ReactGlyphInspectorAdapterProps = GlyphInspectorAdapterProps & {
+  children?: unknown;
+  ref?: ReactRefProp<GlyphInspectorElement>;
+  elementRef?: ReactRefProp<GlyphInspectorElement>;
+};
 
 export type { GlyphInspectorAdapterProps, SpecimenAdapterProps };
 
+function assignRef<T>(target: unknown, value: T | null): void {
+  if (!target) return;
+  if (typeof target === 'function') {
+    (target as (el: T | null) => void)(value);
+  } else if (typeof target === 'object' && 'current' in target) {
+    (target as ReactRefLike<T | null>).current = value;
+  }
+}
+
 export function createReactAdapters(runtime: ReactRuntimeLike) {
-  function TypefaceSpecimen(props: SpecimenAdapterProps) {
+  function renderTypefaceSpecimen(props: ReactSpecimenAdapterProps, forwardedRef?: unknown) {
     const ref = runtime.useRef<TypefaceSpecimenElement | null>(null);
     const handlersRef = runtime.useRef<SpecimenEventHandlers>({});
     handlersRef.current = {
@@ -37,6 +61,7 @@ export function createReactAdapters(runtime: ReactRuntimeLike) {
       onCopyCss: props.onCopyCss,
     };
     const tagName = props.tagName ?? 'type-specimen';
+    const outerRef = forwardedRef ?? props.ref ?? props.elementRef;
 
     runtime.useEffect(() => {
       defineSpecimenElement(tagName);
@@ -55,14 +80,22 @@ export function createReactAdapters(runtime: ReactRuntimeLike) {
       applySpecimenProps(el, props);
     });
 
-    return runtime.createElement(tagName, {
-      ref,
+    const elProps = {
+      ref: outerRef
+        ? (node: TypefaceSpecimenElement | null) => {
+            ref.current = node;
+            assignRef(outerRef, node);
+          }
+        : ref,
       className: props.className,
       style: props.style,
-    });
+    };
+    return props.children !== undefined
+      ? runtime.createElement(tagName, elProps, props.children)
+      : runtime.createElement(tagName, elProps);
   }
 
-  function GlyphsInspector(props: GlyphInspectorAdapterProps) {
+  function renderGlyphsInspector(props: ReactGlyphInspectorAdapterProps, forwardedRef?: unknown) {
     const ref = runtime.useRef<GlyphInspectorElement | null>(null);
     const handlersRef = runtime.useRef<GlyphInspectorEventHandlers>({});
     handlersRef.current = {
@@ -74,6 +107,7 @@ export function createReactAdapters(runtime: ReactRuntimeLike) {
       onFontError: props.onFontError,
     };
     const tagName = props.tagName ?? 'glyph-inspector';
+    const outerRef = forwardedRef ?? props.ref ?? props.elementRef;
 
     runtime.useEffect(() => {
       defineGlyphInspectorElement(tagName);
@@ -95,12 +129,28 @@ export function createReactAdapters(runtime: ReactRuntimeLike) {
       applyGlyphInspectorProps(el, props);
     });
 
-    return runtime.createElement(tagName, {
-      ref,
+    const elProps = {
+      ref: outerRef
+        ? (node: GlyphInspectorElement | null) => {
+            ref.current = node;
+            assignRef(outerRef, node);
+          }
+        : ref,
       className: props.className,
       style: props.style,
-    });
+    };
+    return props.children !== undefined
+      ? runtime.createElement(tagName, elProps, props.children)
+      : runtime.createElement(tagName, elProps);
   }
+
+  const wrap = typeof runtime.forwardRef === 'function' ? runtime.forwardRef : undefined;
+  const TypefaceSpecimen = (
+    wrap ? wrap(renderTypefaceSpecimen) : renderTypefaceSpecimen
+  ) as (props: ReactSpecimenAdapterProps) => unknown;
+  const GlyphsInspector = (
+    wrap ? wrap(renderGlyphsInspector) : renderGlyphsInspector
+  ) as (props: ReactGlyphInspectorAdapterProps) => unknown;
 
   return { TypefaceSpecimen, GlyphsInspector };
 }

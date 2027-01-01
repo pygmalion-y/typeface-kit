@@ -58,6 +58,15 @@ export const specimenTextPresetSchema = z.object({
 });
 export type SpecimenTextPreset = z.infer<typeof specimenTextPresetSchema>;
 
+export const specimenToolbarOrderItemSchema = z.enum([
+  'metrics',
+  'presets',
+  'swatches',
+  'layout',
+  'openType',
+]);
+export type SpecimenToolbarOrderItem = z.infer<typeof specimenToolbarOrderItemSchema>;
+
 export const specimenToolbarOptionsSchema = z.object({
   /** Show the weight/style selector (default `true`). */
   weight: z.boolean().optional(),
@@ -95,6 +104,8 @@ export const specimenToolbarOptionsSchema = z.object({
   syncToggle: z.boolean().optional(),
   /** Show a compact "More" toggle on `< 768px` viewports exposing hidden sliders & layout actions. */
   mobileDrawer: z.boolean().optional(),
+  /** Optional display order for toolbar groups (`'metrics' | 'presets' | 'swatches' | 'layout' | 'openType'`). */
+  order: z.array(specimenToolbarOrderItemSchema).optional(),
 });
 
 export type SpecimenToolbarOptions = z.infer<typeof specimenToolbarOptionsSchema>;

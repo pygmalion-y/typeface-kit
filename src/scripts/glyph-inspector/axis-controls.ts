@@ -83,6 +83,8 @@ export interface AxisControlsHandle {
   getValue(): number | null;
   getCoords(): Record<string, number> | null;
   setValue(next: number): void;
+  setAxis(tag: string, value: number): boolean;
+  setCoords(patch: Readonly<Record<string, number>>): boolean;
   isDragging(): boolean;
   isDragPreview(): boolean;
   clampToFont(font: VariableOtFont): void;
@@ -134,13 +136,17 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
 
   syncRangeProgress(axisSlider);
 
+  const extraSliderByTag = new Map<string, HTMLInputElement>();
+  const extraReadoutByTag = new Map<string, HTMLElement | null>();
   for (const slider of extraAxisSliders) {
     const tag = slider.dataset.axisTag?.trim();
     if (!tag) continue;
     const cfg = axisByTag.get(tag);
     if (!cfg) continue;
+    extraSliderByTag.set(tag, slider);
     syncRangeProgress(slider);
     const readout = root.querySelector<HTMLElement>(`[data-axis-output="${tag}"]`);
+    extraReadoutByTag.set(tag, readout);
     slider.addEventListener(
       'input',
       () => {
@@ -158,6 +164,41 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
       { signal },
     );
   }
+
+  const applyPrimaryAxis = (next: number): void => {
+    if (setAxisValueImpl) {
+      setAxisValueImpl(next);
+      return;
+    }
+    if (!variableFontConfig) return;
+    const clamped = quantizeAxisValue(next, variableFontConfig, false);
+    selectedVariationValue = clamped;
+    coords[variableFontConfig.axis] = clamped;
+    syncAxisUi(clamped);
+    if (variableFontConfig.axis === 'wght') {
+      root.style.setProperty('--tf-gi-weight', String(Math.round(clamped)));
+    }
+    onAxisChange();
+  };
+
+  const applyExtraAxis = (tag: string, next: number, emit = true): boolean => {
+    const cfg = axisByTag.get(tag);
+    if (!cfg || !Number.isFinite(next)) return false;
+    const clamped = quantizeAxisValue(next, cfg, false);
+    coords[tag] = clamped;
+    const slider = extraSliderByTag.get(tag);
+    const label = String(Number(clamped.toFixed(2)));
+    if (slider) {
+      const nextStr = String(clamped);
+      if (slider.value !== nextStr) slider.value = nextStr;
+      syncRangeProgress(slider);
+      slider.setAttribute('aria-valuetext', label);
+    }
+    const readout = extraReadoutByTag.get(tag);
+    if (readout) readout.textContent = label;
+    if (emit) onAxisChange();
+    return true;
+  };
 
   if (variableFontConfig && axisSlider && axisValueEl) {
     const primaryCfg: VariableAxisConfig = axisByTag.get(variableFontConfig.axis) ?? {
@@ -337,20 +378,34 @@ export function bindVariableAxisControls(opts: AxisControlsBindingOptions): Axis
   return {
     getValue: () => selectedVariationValue,
     getCoords: () => (variableFontConfig ? { ...coords } : null),
-    setValue(next: number): void {
-      if (setAxisValueImpl) {
-        setAxisValueImpl(next);
-        return;
+    setValue: applyPrimaryAxis,
+    setAxis(tag: string, value: number): boolean {
+      if (!variableFontConfig || !Number.isFinite(value)) return false;
+      if (tag === variableFontConfig.axis) {
+        applyPrimaryAxis(value);
+        return true;
       }
-      if (!variableFontConfig) return;
-      const clamped = quantizeAxisValue(next, variableFontConfig, false);
-      selectedVariationValue = clamped;
-      coords[variableFontConfig.axis] = clamped;
-      syncAxisUi(clamped);
-      if (variableFontConfig.axis === 'wght') {
-        root.style.setProperty('--tf-gi-weight', String(Math.round(clamped)));
+      return applyExtraAxis(tag, value, true);
+    },
+    setCoords(patch: Readonly<Record<string, number>>): boolean {
+      if (!variableFontConfig) return false;
+      let changed = false;
+      let primaryNext: number | null = null;
+      for (const [tag, value] of Object.entries(patch)) {
+        if (!Number.isFinite(value)) continue;
+        if (tag === variableFontConfig.axis) {
+          primaryNext = value;
+          changed = true;
+        } else if (applyExtraAxis(tag, value, false)) {
+          changed = true;
+        }
       }
-      onAxisChange();
+      if (primaryNext !== null) {
+        applyPrimaryAxis(primaryNext);
+      } else if (changed) {
+        onAxisChange();
+      }
+      return changed;
     },
     isDragging: () => isDraggingAxis,
     isDragPreview: () => isRenderingDragPreview,

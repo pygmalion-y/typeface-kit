@@ -15,4 +15,25 @@ export interface KitControlClassNames {
   toggleRoot?: string;
   toggleButton?: string;
   toggleLabel?: string;
+  specimenToolbar?: string;
+  specimenMetrics?: string;
+  specimenChrome?: string;
+  specimenSlider?: string;
+  specimenButtonGroup?: string;
+  specimenButton?: string;
+  specimenAxes?: string;
+  specimenSwatches?: string;
+  specimenPresets?: string;
+  specimenEditor?: string;
+  inspectorRow?: string;
+  inspectorSidebar?: string;
+  inspectorToolbar?: string;
+  inspectorControls?: string;
+  inspectorAxes?: string;
+  inspectorCanvasWrapper?: string;
+  inspectorCanvas?: string;
+  inspectorSearch?: string;
+  inspectorPanel?: string;
+  inspectorGrid?: string;
+  inspectorCell?: string;
 }

@@ -3,7 +3,7 @@ import KitDropdownRoot from './ui/KitDropdownRoot.astro';
 import KitDropdownTrigger from './ui/KitDropdownTrigger.astro';
 import KitDropdownPanel from './ui/KitDropdownPanel.astro';
 import KitIcon from './ui/KitIcon.astro';
-import type { ResolvedSpecimenBlock, ResolvedWeightSet } from '../lib/specimen-config';
+import { resolveSpecimenToolbarOrder, type ResolvedSpecimenBlock, type ResolvedWeightSet } from '../lib/specimen-config';
 import { SPECIMEN_LINE_HEIGHT_BOUNDS } from '../lib/specimen-presets';
 import type {
   SpecimenChromeMode,
@@ -93,6 +93,10 @@ const hasExtraChrome = Boolean(
     showSyncToggle,
 );
 const hasLayoutGroup = showAlign || showColumnButtons || hasExtraChrome;
+const resolvedOrder = resolveSpecimenToolbarOrder(toolbar.order);
+const hasToolbarStart = Astro.slots.has('toolbar-start');
+const hasToolbarEnd = Astro.slots.has('toolbar-end');
+const hasAfterEditor = Astro.slots.has('after-editor');
 
 const COLUMN_BUTTONS = [
   { count: 1, icon: 'columns-1', label: labels.col1 },
@@ -151,11 +155,17 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
   data-label-edit-value={labels.editValueAria}
   data-locale={locale}
 >
-  <div class="tf-toolbar-basic toolbar-basic toolbar-control-cluster" role="group" aria-label={labels.controlsAria}>
-    <div class="tf-toolbar-slot tf-toolbar-slot--start" data-slot-target="toolbar-start">
-      <slot name="toolbar-start" />
-    </div>
-    <div class="tf-toolbar-metrics toolbar-basic-metrics">
+  <div
+    class:list={['tf-toolbar-basic', 'toolbar-basic', 'toolbar-control-cluster', classNames?.specimenToolbar]}
+    data-part="toolbar"
+    data-toolbar-order={resolvedOrder.chromeFirst ? 'chrome-first' : undefined}
+    role="group"
+    aria-label={labels.controlsAria}
+  >
+    {hasToolbarStart ? (
+      <div class="tf-toolbar-slot tf-toolbar-slot--start" data-part="slot-toolbar-start" data-slot-target="toolbar-start"><slot name="toolbar-start" /></div>
+    ) : null}
+    <div class:list={['tf-toolbar-metrics', 'toolbar-basic-metrics', classNames?.specimenMetrics]} data-part="toolbar-metrics">
       {showWeight ? (
         <div class="tf-toolbar-group tf-toolbar-group--weight toolbar-group toolbar-group--weight">
           {hasWeightMenu ? (
@@ -180,7 +190,7 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
       ) : null}
       {showSize ? (
         <div class="tf-toolbar-group tf-toolbar-group--slider tf-toolbar-group--slider-size toolbar-group toolbar-group--slider toolbar-group--slider-size">
-          <label class="tf-sp-slider slider sp-slider">
+          <label class:list={['tf-sp-slider', 'slider', 'sp-slider', classNames?.specimenSlider]} data-part="slider">
             <KitIcon class="icon" name="type-size" useSprite />
             <span class="tf-sp-val sp-val" data-role="size-val" data-editable="true"></span>
             <input
@@ -197,7 +207,7 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
       ) : null}
       {showLineHeight ? (
         <div class="tf-toolbar-group tf-toolbar-group--slider tf-toolbar-group--slider-lh toolbar-group toolbar-group--slider toolbar-group--slider-lh">
-          <label class="tf-sp-slider slider sp-slider">
+          <label class:list={['tf-sp-slider', 'slider', 'sp-slider', classNames?.specimenSlider]} data-part="slider">
             <KitIcon class="icon" name="line-height" useSprite />
             <span class="tf-sp-val sp-val" data-role="lh-val" data-editable="true">{block.lineHeight.toFixed(2)}</span>
             <input
@@ -215,7 +225,7 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
       ) : null}
       {showLetterSpacing ? (
         <div class="tf-toolbar-group tf-toolbar-group--slider tf-toolbar-group--slider-ls toolbar-group toolbar-group--slider toolbar-group--slider-ls toolbar-group--last-slider">
-          <label class="tf-sp-slider slider sp-slider">
+          <label class:list={['tf-sp-slider', 'slider', 'sp-slider', classNames?.specimenSlider]} data-part="slider">
             <KitIcon class="icon" name="letter-spacing" useSprite />
             <span class="tf-sp-val sp-val" data-role="ls-val" data-editable="true">{lsEm === null ? '' : formatLs(lsEm)}</span>
             <input
@@ -232,10 +242,18 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
         </div>
       ) : null}
     </div>
-    <div class="tf-toolbar-chrome toolbar-basic-chrome">
+    <div class:list={['tf-toolbar-chrome', 'toolbar-basic-chrome', classNames?.specimenChrome]} data-part="toolbar-chrome">
       {presets.length > 0 ? (
-        <div class="tf-toolbar-group tf-toolbar-group--presets">
-          <select class="tf-preset-select" data-role="preset-select" aria-label={labels.presetsLabel}>
+        <div
+          class="tf-toolbar-group tf-toolbar-group--presets"
+          style={resolvedOrder.custom ? `order: ${resolvedOrder.chrome.presets}` : undefined}
+        >
+          <select
+            class:list={['tf-preset-select', classNames?.specimenPresets]}
+            data-part="presets"
+            data-role="preset-select"
+            aria-label={labels.presetsLabel}
+          >
             <option value="">{labels.presetsLabel}</option>
             {presets.map((preset, idx) => (
               <option
@@ -251,8 +269,11 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
         </div>
       ) : null}
       {swatches.length > 0 ? (
-        <div class="tf-toolbar-group tf-toolbar-group--swatches">
-          <div class="tf-swatch-group" role="group" aria-label={labels.swatchesLabel}>
+        <div
+          class="tf-toolbar-group tf-toolbar-group--swatches"
+          style={resolvedOrder.custom ? `order: ${resolvedOrder.chrome.swatches}` : undefined}
+        >
+          <div class:list={['tf-swatch-group', classNames?.specimenSwatches]} data-part="swatches" role="group" aria-label={labels.swatchesLabel}>
             {swatches.map((swatch, idx) => (
               <button
                 type="button"
@@ -275,11 +296,13 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
           class="tf-toolbar-group tf-toolbar-group--buttons tf-toolbar-group--layout toolbar-group toolbar-group--buttons toolbar-group--layout"
           role="group"
           aria-label={labels.layout}
+          style={resolvedOrder.custom ? `order: ${resolvedOrder.chrome.layout}` : undefined}
         >
           {showAlign ? (
-            <div class="tf-btn-group tf-btn-group--align" role="group" aria-label={labels.alignmentLabel}>
+            <div class:list={['tf-btn-group', 'tf-btn-group--align', classNames?.specimenButtonGroup]} data-part="button-group" role="group" aria-label={labels.alignmentLabel}>
               <button
-                class="tf-btn-align btn-align"
+                class:list={['tf-btn-align', 'btn-align', classNames?.specimenButton]}
+                data-part="button"
                 data-role="align-left"
                 type="button"
                 title={labels.alignLeft}
@@ -289,7 +312,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
                 <KitIcon name="align-left" useSprite />
               </button>
               <button
-                class="tf-btn-align btn-align"
+                class:list={['tf-btn-align', 'btn-align', classNames?.specimenButton]}
+                data-part="button"
                 data-role="align-center"
                 type="button"
                 title={labels.alignCenter}
@@ -300,7 +324,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
               </button>
               {toolbar.rightAlign ? (
                 <button
-                  class="tf-btn-align btn-align"
+                  class:list={['tf-btn-align', 'btn-align', classNames?.specimenButton]}
+                  data-part="button"
                   data-role="align-right"
                   type="button"
                   title={labels.alignRight}
@@ -313,10 +338,11 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
             </div>
           ) : null}
           {showColumnButtons ? (
-            <div class="tf-btn-group tf-btn-group--cols" role="group" aria-label={labels.columnsLabel}>
+            <div class:list={['tf-btn-group', 'tf-btn-group--cols', classNames?.specimenButtonGroup]} data-part="button-group" role="group" aria-label={labels.columnsLabel}>
               {COLUMN_BUTTONS.map(({ count, icon, label }) => (
                 <button
-                  class="tf-btn-icon btn-icon"
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
                   data-role={`col-${count}`}
                   type="button"
                   title={label}
@@ -329,10 +355,11 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
             </div>
           ) : null}
           {hasExtraChrome ? (
-            <div class="tf-btn-group tf-btn-group--extras" role="group">
+            <div class:list={['tf-btn-group', 'tf-btn-group--extras', classNames?.specimenButtonGroup]} data-part="button-group" role="group">
               {showSyncToggle ? (
                 <button
-                  class="tf-btn-icon btn-icon"
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
                   data-role="sync-toggle"
                   type="button"
                   title={labels.syncAllLabel}
@@ -344,7 +371,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
               ) : null}
               {toolbar.direction ? (
                 <button
-                  class="tf-btn-icon btn-icon"
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
                   data-role="dir-toggle"
                   type="button"
                   title={labels.directionToggle}
@@ -356,7 +384,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
               ) : null}
               {toolbar.writingMode ? (
                 <button
-                  class="tf-btn-icon btn-icon"
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
                   data-role="writing-mode-toggle"
                   type="button"
                   title={labels.writingModeToggle}
@@ -368,7 +397,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
               ) : null}
               {toolbar.invert ? (
                 <button
-                  class="tf-btn-icon btn-icon"
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
                   data-role="invert-toggle"
                   type="button"
                   title={labels.invertToggle}
@@ -380,7 +410,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
               ) : null}
               {toolbar.reset ? (
                 <button
-                  class="tf-btn-icon btn-icon"
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
                   data-role="reset-text"
                   type="button"
                   title={labels.resetText}
@@ -391,7 +422,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
               ) : null}
               {toolbar.copyCss ? (
                 <button
-                  class="tf-btn-icon btn-icon"
+                  class:list={['tf-btn-icon', 'btn-icon', classNames?.specimenButton]}
+                  data-part="button"
                   data-role="copy-css"
                   type="button"
                   title={labels.copyCss}
@@ -405,7 +437,10 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
         </div>
       ) : null}
       {showOpenType ? (
-        <div class="tf-toolbar-group tf-toolbar-group--opentype toolbar-group toolbar-group--opentype">
+        <div
+          class="tf-toolbar-group tf-toolbar-group--opentype toolbar-group toolbar-group--opentype"
+          style={resolvedOrder.custom ? `order: ${resolvedOrder.chrome.openType}` : undefined}
+        >
           <KitDropdownRoot class:list={['tf-opentype-menu', 'opentype-menu', classNames?.dropdownRoot]} data-role="ot-menu" data-ss-skip="1">
             <KitDropdownTrigger
               class:list={[
@@ -440,12 +475,14 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
       ) : null}
       {showMobileDrawer ? (
         <button
-          class="tf-btn-icon tf-btn-mobile-more"
+          class:list={['tf-btn-icon', 'tf-btn-mobile-more', classNames?.specimenButton]}
+          data-part="button"
           data-role="mobile-more"
           type="button"
           title={labels.mobileMoreLabel}
           aria-label={labels.mobileMoreLabel}
           aria-expanded="false"
+          style={resolvedOrder.custom ? 'order: 98' : undefined}
         >
           <KitIcon name="sliders" useSprite />
         </button>
@@ -455,13 +492,18 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
           {labels.editHint}
         </span>
       ) : null}
-      <div class="tf-toolbar-slot tf-toolbar-slot--end" data-slot-target="toolbar-end">
-        <slot name="toolbar-end" />
-      </div>
+      {hasToolbarEnd ? (
+        <div
+          class="tf-toolbar-slot tf-toolbar-slot--end"
+          data-part="slot-toolbar-end"
+          data-slot-target="toolbar-end"
+          style={resolvedOrder.custom ? 'order: 99' : undefined}
+        ><slot name="toolbar-end" /></div>
+      ) : null}
     </div>
   </div>
   {showAxes ? (
-    <div class="tf-toolbar-axes" role="group" aria-label={labels.axesLabel}>
+    <div class:list={['tf-toolbar-axes', classNames?.specimenAxes]} data-part="toolbar-axes" role="group" aria-label={labels.axesLabel}>
       {axes.map((axis) => {
         const val = block.axisValues[axis.tag] ?? axis.default;
         const axisId = `${idBase}-axis-${axis.tag}`;
@@ -488,7 +530,8 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
   ) : null}
   <span class="tf-sr-only" data-role="copy-status" role="status" aria-live="polite"></span>
   <div
-    class="tf-specimen-editor specimen-editor tf-specimen-editor--static specimen-editor--static"
+    class:list={['tf-specimen-editor', 'specimen-editor', 'tf-specimen-editor--static', 'specimen-editor--static', classNames?.specimenEditor]}
+    data-part="editor"
     contenteditable="true"
     spellcheck="false"
     role="textbox"
@@ -515,7 +558,7 @@ const editorAriaLabel = formatTemplate(labels.editorAriaTemplate, { position, to
     lang={block.lang}
     style={editorStyle}
   >{block.text}</div>
-  <div class="tf-after-editor-slot" data-slot-target="after-editor">
-    <slot name="after-editor" />
-  </div>
+  {hasAfterEditor ? (
+    <div class="tf-after-editor-slot" data-part="slot-after-editor" data-slot-target="after-editor"><slot name="after-editor" /></div>
+  ) : null}
 </type-specimen>

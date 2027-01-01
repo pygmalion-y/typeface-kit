@@ -27,6 +27,15 @@ import { renderSpecimenDom, type SpecimenRenderProps } from './render';
 
 const NEAR_VIEWPORT_MARGIN = '320px 0px';
 const STACK_SELECTOR = '.tf-specimen-stack';
+const LIGHT_SLOT_NAMES = new Set(['toolbar-start', 'toolbar-end', 'after-editor']);
+
+function getRecognizedSlotName(node: Node): string | null {
+  if (!node || typeof node !== 'object' || !('getAttribute' in node)) return null;
+  const el = node as Element;
+  if (typeof el.getAttribute !== 'function') return null;
+  const name = (el.getAttribute('data-slot') ?? el.getAttribute('slot') ?? '').trim();
+  return LIGHT_SLOT_NAMES.has(name) ? name : null;
+}
 
 const PATCHABLE_PROP_KEYS = new Set<keyof SpecimenRenderProps>([
   'text',
@@ -325,6 +334,54 @@ export class TypefaceSpecimenElement extends BaseElement {
   /** Returns a shallow snapshot of the element's current JS prop configuration. */
   getProps(): Readonly<SpecimenRenderProps> {
     return { ...this.#props };
+  }
+
+  override appendChild<T extends Node>(node: T): T {
+    if (this.#selfRendered && typeof this.querySelector === 'function') {
+      const slotName = getRecognizedSlotName(node);
+      if (slotName) {
+        const target = this.querySelector(`[data-slot-target="${slotName}"]`);
+        if (target) return target.appendChild(node);
+      }
+    }
+    return typeof super.appendChild === 'function' ? super.appendChild(node) : node;
+  }
+
+  override insertBefore<T extends Node>(node: T, child: Node | null): T {
+    if (this.#selfRendered && typeof this.querySelector === 'function') {
+      const slotName = getRecognizedSlotName(node);
+      if (slotName) {
+        const target = this.querySelector(`[data-slot-target="${slotName}"]`);
+        if (target) {
+          const ref = child && child.parentNode === target ? child : null;
+          return target.insertBefore(node, ref);
+        }
+      }
+    }
+    if (
+      child &&
+      child.parentNode &&
+      child.parentNode !== this &&
+      typeof this.contains === 'function' &&
+      this.contains(child)
+    ) {
+      return child.parentNode.insertBefore(node, child);
+    }
+    const safeRef = child && child.parentNode === this ? child : null;
+    return typeof super.insertBefore === 'function' ? super.insertBefore(node, safeRef) : node;
+  }
+
+  override removeChild<T extends Node>(child: T): T {
+    if (
+      child &&
+      child.parentNode &&
+      child.parentNode !== this &&
+      typeof this.contains === 'function' &&
+      this.contains(child)
+    ) {
+      return child.parentNode.removeChild(child);
+    }
+    return typeof super.removeChild === 'function' ? super.removeChild(child) : child;
   }
 
   connectedCallback(): void {

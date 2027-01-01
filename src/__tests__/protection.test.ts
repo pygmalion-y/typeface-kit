@@ -15,7 +15,10 @@ import {
   registerWoff2Decoder,
 } from '../scripts/glyph-inspector/woff2-decoder';
 
+import * as opentype from 'opentype.js';
 import { createSyntheticVariableTtf } from './fixtures/synthetic-variable-font';
+import { variableGlyphOutline } from '../scripts/glyph-inspector/variable-glyph';
+import type { VariableOtFont } from '../scripts/glyph-inspector/types';
 
 const FIXTURES_DIR = path.resolve(import.meta.dirname, '..', '..', 'fixtures', 'fonts');
 const HIBANA_OTF = path.join(FIXTURES_DIR, 'Hibana-Regular.otf');
@@ -160,6 +163,56 @@ describe('createGlyphOutlineHandler', () => {
     const boldBody = (await boldRes.json()) as { glyph: { commands: unknown[] } };
     expect(lightBody.glyph.commands.length).toBeGreaterThan(0);
     expect(JSON.stringify(boldBody.glyph.commands)).not.toBe(JSON.stringify(lightBody.glyph.commands));
+  });
+
+  it('matches variableGlyphOutline (gvar + IUP evaluator) instead of raw opentype variation transform', async () => {
+    const parseFn =
+      (opentype as { parse?: typeof opentype.parse; default?: { parse?: typeof opentype.parse } }).parse ??
+      (opentype as { default?: { parse?: typeof opentype.parse } }).default?.parse;
+    expect(typeof parseFn).toBe('function');
+    const buf = SYNTHETIC_VF_BYTES.buffer.slice(
+      SYNTHETIC_VF_BYTES.byteOffset,
+      SYNTHETIC_VF_BYTES.byteOffset + SYNTHETIC_VF_BYTES.byteLength,
+    ) as ArrayBuffer;
+    const font = parseFn!(buf) as unknown as VariableOtFont;
+    const round1 = (n: number | undefined) => (n === undefined ? undefined : Math.round(n * 10) / 10);
+
+    for (const wght of [200, 400, 700, 900]) {
+      const expected = variableGlyphOutline(font, 1, { wght });
+      expect(expected).not.toBeNull();
+      const res = await handler(
+        new Request(`https://example.com/api/typeface/outline?face=synthetic-vf&gid=1&axes=wght:${wght}`),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        glyph: {
+          commands: Array<Record<string, number | string>>;
+          advanceWidth: number;
+          bbox?: { minX: number; minY: number; maxX: number; maxY: number };
+        };
+      };
+      const expectedCmds = expected!.commands.map((cmd) => {
+        const out: Record<string, number | string> = { type: cmd.type };
+        for (const k of ['x', 'y', 'x1', 'y1', 'x2', 'y2'] as const) {
+          if (cmd[k] !== undefined) out[k] = round1(cmd[k])!;
+        }
+        return out;
+      });
+      expect(body.glyph.commands).toEqual(expectedCmds);
+      expect(body.glyph.advanceWidth).toBe(round1(expected!.advanceWidth));
+      if (expected!.bbox) {
+        expect(body.glyph.bbox).toEqual({
+          minX: round1(expected!.bbox.minX),
+          minY: round1(expected!.bbox.minY),
+          maxX: round1(expected!.bbox.maxX),
+          maxY: round1(expected!.bbox.maxY),
+        });
+      }
+    }
+
+    const src = readFileSync(path.resolve(import.meta.dirname, '..', 'protection', 'outline-handler.ts'), 'utf8');
+    expect(src).toContain('variableGlyphOutline');
+    expect(src).not.toContain('variation.getTransform');
   });
 
   it('rejects unknown faces and invalid/out-of-range glyph IDs', async () => {

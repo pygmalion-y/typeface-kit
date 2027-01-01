@@ -1,0 +1,87 @@
+/* Optional brutalist theme preset for @pygmalion-y/typeface-kit.
+   Stark high-contrast polarity, zero radii, monospace chrome, and hard-edge offset shadows. */
+@layer typeface-kit.base {
+  :where(:root),
+  .tf-theme-brutalist,
+  .tf-light,
+  [data-tf-theme='light'] {
+    --tf-bg: #ffffff;
+    --tf-ink: #000000;
+    --tf-ink-60: #262626;
+    --tf-ink-30: #525252;
+    --tf-inkslab: #000000;
+    --tf-accent: #000000;
+    --tf-accent-soft: #e5e5e5;
+    --tf-muted: #f5f5f5;
+    --tf-ring: #000000;
+    --tf-border-15: #000000;
+    --tf-border-40: #000000;
+    --tf-border-50: #000000;
+    --tf-border-soft: #000000;
+    --tf-font-ui: var(--tf-font-mono);
+    --tf-shadow-xs: 2px 2px 0 0 #000000;
+    --tf-shadow-sm: 3px 3px 0 0 #000000;
+    --tf-dropdown-shadow: 4px 4px 0 0 var(--tf-accent);
+    --tf-slider-track-h: 4px;
+    --tf-slider-thumb-size: 14px;
+    --tf-slider-track: #d4d4d4;
+    --tf-slider-range: #000000;
+    --tf-slider-thumb-bg: #ffffff;
+    --tf-slider-thumb-border: #000000;
+    --tf-control-radius: 0px;
+    --tf-radius-pill: 0px;
+    --tf-radius-panel: 0px;
+    --tf-radius-option: 0px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :where(:root:not([data-theme='light'])) {
+      --tf-bg: #000000;
+      --tf-ink: #ffffff;
+      --tf-ink-60: #d4d4d4;
+      --tf-ink-30: #a3a3a3;
+      --tf-inkslab: #ffffff;
+      --tf-accent: #ffffff;
+      --tf-accent-soft: #262626;
+      --tf-muted: #171717;
+      --tf-ring: #ffffff;
+      --tf-border-15: #ffffff;
+      --tf-border-40: #ffffff;
+      --tf-border-50: #ffffff;
+      --tf-border-soft: #ffffff;
+      --tf-shadow-xs: 2px 2px 0 0 #ffffff;
+      --tf-shadow-sm: 3px 3px 0 0 #ffffff;
+      --tf-dropdown-shadow: 4px 4px 0 0 var(--tf-accent);
+      --tf-slider-track: #404040;
+      --tf-slider-range: #ffffff;
+      --tf-slider-thumb-bg: #000000;
+      --tf-slider-thumb-border: #ffffff;
+    }
+  }
+
+  :where(:root[data-theme='dark']),
+  :where(.dark),
+  .tf-dark,
+  [data-tf-theme='dark'] {
+    --tf-bg: #000000;
+    --tf-ink: #ffffff;
+    --tf-ink-60: #d4d4d4;
+    --tf-ink-30: #a3a3a3;
+    --tf-inkslab: #ffffff;
+    --tf-accent: #ffffff;
+    --tf-accent-soft: #262626;
+    --tf-muted: #171717;
+    --tf-ring: #ffffff;
+    --tf-border-15: #ffffff;
+    --tf-border-40: #ffffff;
+    --tf-border-50: #ffffff;
+    --tf-border-soft: #ffffff;
+    --tf-shadow-xs: 2px 2px 0 0 #ffffff;
+    --tf-shadow-sm: 3px 3px 0 0 #ffffff;
+    --tf-dropdown-shadow: 4px 4px 0 0 var(--tf-accent);
+    --tf-slider-track: #404040;
+    --tf-slider-range: #ffffff;
+    --tf-slider-thumb-bg: #000000;
+    --tf-slider-thumb-border: #ffffff;
+  }
+}

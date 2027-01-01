@@ -251,10 +251,16 @@ sp.destroy();
 `<Specimen />` 与 `<type-specimen>` 支持多种工具栏形态、细粒度控件开关、Light DOM 插槽、多样本联动、URL 状态同步与命令式 API：
 
 - **工具栏形态与密度** — 通过 `chrome` 切换 `'visible'`（默认常显）、`'shy'`（悬停/聚焦显隐）、`'floating'`（底部悬浮栏）或 `'none'`（无头模式）；通过 `density` 切换 `'comfortable'` 或 `'compact'`。
-- **细粒度控件开关** — 在 `toolbar` 中按需独立开关任意控件（`weight`、`size`、`lineHeight`、`letterSpacing`、`align`、`columns`、`openType`、`swatches`、`presets`、`syncToggle`、`mobileDrawer`）；点击滑块数值可直接键入精确数字。
-- **Light DOM 扩展插槽** — 通过 `toolbar-start`、`toolbar-end` 与 `after-editor` 插槽注入自定义按钮或说明（Astro 插槽或 `<type-specimen>` 内的 `<div data-slot="toolbar-end">`）。
+- **细粒度控件开关与排序** — 在 `toolbar` 中按需独立开关任意控件（`weight`、`size`、`lineHeight`、`letterSpacing`、`align`、`columns`、`openType`、`swatches`、`presets`、`syncToggle`、`mobileDrawer`），并通过 `toolbar.order`（`['openType', 'layout', 'metrics', 'swatches', 'presets']`）重排工具栏分组顺序；点击滑块数值可直接键入精确数字。
+- **Light DOM 扩展插槽** — 通过 `toolbar-start`、`toolbar-end` 与 `after-editor` 插槽注入自定义按钮或说明（Astro `<Specimen />` 支持全局共享或按块索引覆盖如 `toolbar-start-0`、`toolbar-end-1`、`after-editor-0`），同时支持 React `children`、Vue 默认插槽或 `<type-specimen>` 内的 `<div data-slot="toolbar-end">`。
 - **多样本同步与可分享链接** — 为多个样本设置相同的 `syncGroup`（及可选 `syncFields`）即可实时联动编辑；开启 `syncUrl: 'hash' | 'query'` 可将当前样本状态同步到 URL 以便分享。
-- **命令式 API** — 直接在 `<type-specimen>` 元素上调用 `getState()`、`setState(patch)`、`setText(text)`、`setAxis(tag, value)`、`toggleFeature(tag)`、`setSwatch(swatch)`、`reset()` 与 `getCss()`。
+- **命令式 API** — 直接在 `<type-specimen>` 元素上、通过 React `ref` / `elementRef`（`forwardRef`）或通过 Vue 模板 `ref`（`expose`）调用 `getState()`、`setState(patch)`、`setText(text)`、`setAxis(tag, value)`、`toggleFeature(tag)`、`setSwatch(swatch)`、`reset()` 与 `getCss()`。
+
+`<GlyphsInspector />` 与 `<glyph-inspector>` 已具备同等级的定制能力：
+
+- **容器查询响应式布局与密度** — 基于容器宽度自动切换排版（`@container tf-gi`，不再受限于视口宽度），支持 `layout`（`'split' | 'split-reverse' | 'stacked'`）与 `density`（`'comfortable' | 'compact'`），并暴露 `--tf-gi-layout-columns`、`--tf-gi-grid-cols`、`--tf-gi-canvas-height`（含 `-md` / `-sm` / `-reverse` / `-stacked` 变体）布局令牌。
+- **Light DOM 扩展插槽** — 提供 `toolbar-start`、`toolbar-end`、`canvas-actions`、`before-grid` 与 `after-grid` 五个插槽（独立模式重渲染自动保留，React/Vue 安全协调）。
+- **命令式 API 与无损局部更新** — 直接在 `<glyph-inspector>` 或通过 Vue `expose` 调用 `getState()`、`selectGlyph(charOrKey, options?)`、`setWeight(token)`、`setAxis(tag, value)`、`setAxes(coords)`、`toggleOutlines(enabled?)` 与 `setSearch(query)`；修改 `layout`、`density`、`fontFamily`、`selectedWeight` 时会原地局部更新而不重建 DOM 或重复拉取字体。
 
 ```html
 <type-specimen
@@ -303,7 +309,21 @@ sp.destroy();
 | **界面字体** | `--tf-font-ui` |
 | **贝塞尔轮廓与节点** | `--tf-node-corner`, `--tf-node-smooth`, `--tf-node-handle` |
 
-### Tailwind v4 与 shadcn/ui 变量桥接
+### 主题预设、无头样式与 shadcn/ui 变量桥接
+
+可在基础样式表之后按需叠加主题预设，或单独引入仅含结构布局的 `headless.css`：
+
+```ts
+// 暖纸编辑风格预设（细线边框、锐利圆角、扁平层级）
+import '@pygmalion-y/typeface-kit/styles/all.css';
+import '@pygmalion-y/typeface-kit/styles/themes/editorial.css';
+
+// 粗野主义高对比预设（零圆角、等宽工具栏、硬边阴影）
+import '@pygmalion-y/typeface-kit/styles/themes/brutalist.css';
+
+// 仅结构布局与功能状态（无预设配色/边框/阴影，适合自建设计系统）
+import '@pygmalion-y/typeface-kit/styles/headless.css';
+```
 
 如果项目使用 Tailwind v4 + shadcn/ui，引入桥接样式表即可直接继承 `--background`、`--foreground`、`--muted`、`--muted-foreground`、`--primary`、`--accent`、`--border`、`--input`、`--ring`、`--radius` 等实时变量：
 
@@ -311,9 +331,9 @@ sp.destroy();
 import '@pygmalion-y/typeface-kit/styles/shadcn.css';
 ```
 
-### 宿主类名钩子
+### `data-part` 选择器与宿主类名钩子
 
-传入 `classNames?: KitControlClassNames`，即可将组件内部控件映射到你自己的设计系统类名。
+所有主要内部节点均提供稳定的 `data-part` 属性（如 `[data-part="toolbar"]`、`[data-part="toolbar-metrics"]`、`[data-part="editor"]`、`[data-part="canvas-wrapper"]`、`[data-part="grid"]`、`[data-part="cell"]` 与 `[data-part="slot-*"]`）。传入 `classNames?: KitControlClassNames`，即可将下拉、开关、工具栏、滑块、按钮组、色板、预设、编辑器、画布容器、搜索框、字形网格与单元格映射到你的设计系统类名。
 
 ## 本地化（i18n）
 
@@ -363,7 +383,7 @@ registerWoff2Decoder(async (bytes) => wawoff2.decompress(bytes));
 
 ### 2. 单字形服务端 / Worker 接口（`endpoint`）
 
-使用 `createGlyphOutlineHandler` 按 `(face, gid, axes)` 每次仅返回一个请求字形的轮廓数据（与运行时无关、零 `node:*` 导入，可直接运行在 Cloudflare Workers、Vercel Edge 或 Astro SSR 中）：
+使用 `createGlyphOutlineHandler` 按 `(face, gid, axes)` 每次仅返回一个请求字形的轮廓数据（与运行时无关、零 `node:*` 导入，可直接运行在 Cloudflare Workers、Vercel Edge 或 Astro SSR 中，并与直连模式共享符合规范的 TrueType `gvar` + IUP 轮廓插值器）：
 
 ```ts
 import { createGlyphOutlineHandler } from '@pygmalion-y/typeface-kit/protection';
@@ -422,6 +442,9 @@ export default defineConfig({
 | `@pygmalion-y/typeface-kit/protection` | 运行时无关的轮廓接口、边缘防护、HMAC 签名、Vite 插件与 CSP 辅助函数 |
 | `@pygmalion-y/typeface-kit/node` | 仅限 Node 的构建工具（`prepareShowcaseFont` 等） |
 | `@pygmalion-y/typeface-kit/styles/all.css` | 完整分层样式表（单文件 CDN 用 `bundle.css`，shadcn/ui 桥接用 `shadcn.css`） |
+| `@pygmalion-y/typeface-kit/styles/headless.css` | 仅包含结构布局与功能状态样式（无预设视觉装饰） |
+| `@pygmalion-y/typeface-kit/styles/themes/editorial.css` | 可选编辑风格主题预设（暖纸底色、细线边框、锐利圆角） |
+| `@pygmalion-y/typeface-kit/styles/themes/brutalist.css` | 可选粗野主义主题预设（极强对比、零圆角、等宽界面） |
 
 ## 常见问题
 

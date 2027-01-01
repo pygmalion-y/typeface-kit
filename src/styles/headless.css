@@ -1,0 +1,288 @@
+@layer typeface-kit.tokens, typeface-kit.base, typeface-kit.components;
+
+@layer typeface-kit.base {
+  .tf-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@layer typeface-kit.components {
+  /* Specimen structural skeleton */
+  .tf-specimen-stack {
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tf-specimen-block {
+    display: block;
+    container-type: inline-size;
+    width: 100%;
+    max-width: none;
+    isolation: isolate;
+  }
+
+  .tf-specimen-block[data-chrome='none'] :is(.tf-toolbar-basic, .tf-toolbar-axes) {
+    display: none;
+  }
+
+  .tf-toolbar-basic {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .tf-toolbar-basic[data-toolbar-order='chrome-first'] .tf-toolbar-chrome {
+    order: -1;
+  }
+
+  .tf-toolbar-metrics,
+  .tf-toolbar-chrome {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .tf-toolbar-slot {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .tf-toolbar-slot:empty,
+  .tf-after-editor-slot:empty,
+  .tf-toolbar-axes[hidden] {
+    display: none;
+  }
+
+  .tf-specimen-editor {
+    font-family: var(--tf-specimen-font-family, inherit);
+    width: 100%;
+    min-height: 1em;
+    box-sizing: border-box;
+    padding-inline: var(--tf-editor-ink-padding, 0);
+    font-size: calc(var(--tf-editor-font-size, 2.8vw) * var(--tf-editor-fit-scale, 1));
+    line-height: var(--tf-editor-line-height, 1.3);
+    letter-spacing: var(--tf-editor-letter-spacing, normal);
+    text-align: var(--tf-editor-text-align, left);
+    font-weight: var(--tf-editor-font-weight, 400);
+    font-style: var(--tf-editor-font-style, normal);
+    font-feature-settings: var(--tf-editor-font-feature-settings, normal);
+    font-variation-settings: var(--tf-editor-font-variation-settings, normal);
+    writing-mode: var(--tf-editor-writing-mode, horizontal-tb);
+  }
+
+  .tf-specimen-editor[data-cols='2'] {
+    column-count: 2;
+  }
+
+  .tf-specimen-editor[data-cols='3'] {
+    column-count: 3;
+  }
+
+  .tf-specimen-editor[data-prefit='true'] {
+    font-size: calc(var(--tf-editor-prefit-size) * var(--tf-editor-fit-scale, 1));
+  }
+
+  @media (max-width: 767px) {
+    .tf-specimen-block[data-hide-mobile='true'] {
+      display: none;
+    }
+  }
+
+  @media (max-width: 833px) {
+    .tf-specimen-editor {
+      font-size: calc(
+        var(--tf-editor-font-size-mobile, var(--tf-editor-font-size, 8vw)) * var(--tf-editor-fit-scale, 1)
+      );
+    }
+  }
+
+  /* Functional dropdown state visibility */
+  .tf-select {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .tf-dropdown-panel:not(.is-open) {
+    display: none;
+  }
+
+  .tf-dropdown-panel.is-open {
+    position: absolute;
+    z-index: 60;
+  }
+
+  /* Glyph inspector structural skeleton */
+  glyph-inspector,
+  .tf-gi-root {
+    display: block;
+    container-type: inline-size;
+    container-name: tf-gi;
+  }
+
+  :where(.tf-gi-root) .tf-gi-row {
+    display: grid;
+    grid-template-columns: var(--tf-gi-layout-columns, 1fr 2fr);
+    align-items: start;
+    position: relative;
+  }
+
+  .tf-gi-root[data-layout='stacked'] .tf-gi-row {
+    display: flex;
+    flex-direction: column;
+  }
+
+  @container tf-gi (min-width: 768px) {
+    .tf-gi-row[data-layout='split-reverse'] {
+      grid-template-columns: var(--tf-gi-layout-columns-reverse, 2fr 1fr);
+    }
+
+    .tf-gi-row[data-layout='split-reverse'] .tf-gi-panel-shell {
+      order: 1;
+    }
+
+    .tf-gi-row[data-layout='split-reverse'] .tf-gi-sidebar {
+      order: 2;
+    }
+  }
+
+  .tf-gi-sidebar,
+  .tf-gi-panel-shell {
+    min-width: 0;
+  }
+
+  .tf-gi-toolbar,
+  .tf-gi-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .tf-gi-canvas-wrapper {
+    position: relative;
+    width: 100%;
+    height: var(--tf-gi-canvas-height, min(70vh, 32rem));
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    justify-items: stretch;
+    box-sizing: border-box;
+  }
+
+  .tf-gi-canvas,
+  .tf-gi-standin,
+  .tf-gi-status {
+    grid-area: 1 / 1;
+  }
+
+  .tf-gi-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .tf-gi-standin {
+    align-self: center;
+    justify-self: center;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .tf-gi-root[data-canvas-ready='true'] .tf-gi-standin,
+  .tf-gi-root[data-font-loading='error'] .tf-gi-standin {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .tf-gi-status {
+    align-self: center;
+    justify-self: center;
+    z-index: 4;
+  }
+
+  .tf-gi-canvas-header {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 2;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .tf-gi-unicode-tag,
+  .tf-gi-slot--canvas-actions {
+    pointer-events: auto;
+  }
+
+  .metric-label {
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+    width: 100%;
+  }
+
+  .metric-name {
+    left: 0;
+    text-align: left;
+  }
+
+  .metric-value {
+    right: 0;
+    text-align: right;
+  }
+
+  .tf-gi-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--tf-gi-grid-cols, 14), 1fr);
+  }
+
+  .tf-gi-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1 / 1;
+    cursor: pointer;
+    box-sizing: border-box;
+    font-weight: var(--tf-gi-weight, 400);
+    font-style: var(--tf-gi-style, normal);
+  }
+
+  .tf-gi-slot {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .tf-gi-slot--before-grid,
+  .tf-gi-slot--after-grid {
+    display: block;
+  }
+
+  .tf-gi-slot:empty,
+  .tf-gi-item[hidden],
+  .tf-gi-category-shell[hidden],
+  .tf-gi-empty[hidden],
+  .tf-gi-status[hidden],
+  .tf-gi-status__retry[hidden],
+  .tf-gi-variant-chip[hidden],
+  .tf-gi-meta-detail[hidden] {
+    display: none;
+  }
+}

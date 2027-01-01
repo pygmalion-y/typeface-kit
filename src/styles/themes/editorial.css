@@ -1,0 +1,82 @@
+/* Optional editorial theme preset for @pygmalion-y/typeface-kit.
+   Warm paper ground, deep charcoal ink, hairline rules, sharp corners, and flat elevation. */
+@layer typeface-kit.base {
+  :where(:root),
+  .tf-theme-editorial,
+  .tf-light,
+  [data-tf-theme='light'] {
+    --tf-bg: #faf9f6;
+    --tf-ink: #141413;
+    --tf-ink-60: #6c6a64;
+    --tf-ink-30: #9f9c94;
+    --tf-inkslab: #0c0c0b;
+    --tf-accent: #141413;
+    --tf-accent-soft: #efede7;
+    --tf-muted: #f2f0eb;
+    --tf-ring: #6c6a64;
+    --tf-border-15: #dedbd4;
+    --tf-border-40: #dedbd4;
+    --tf-border-50: #c8c4bb;
+    --tf-border-soft: #e6e3dc;
+    --tf-shadow-xs: none;
+    --tf-shadow-sm: none;
+    --tf-dropdown-shadow: 0 4px 16px rgb(20 20 19 / 8%);
+    --tf-slider-track-h: 2px;
+    --tf-slider-thumb-size: 12px;
+    --tf-slider-track: #d5d1c8;
+    --tf-slider-range: #141413;
+    --tf-slider-thumb-bg: #faf9f6;
+    --tf-slider-thumb-border: #141413;
+    --tf-control-radius: 2px;
+    --tf-radius-pill: 2px;
+    --tf-radius-panel: 2px;
+    --tf-radius-option: 1px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :where(:root:not([data-theme='light'])) {
+      --tf-bg: #111110;
+      --tf-ink: #eceae4;
+      --tf-ink-60: #a19e96;
+      --tf-ink-30: #6f6d66;
+      --tf-inkslab: #f8f6f0;
+      --tf-accent: #eceae4;
+      --tf-accent-soft: #1f1e1c;
+      --tf-muted: #1a1917;
+      --tf-ring: #8f8c83;
+      --tf-border-15: #2c2b28;
+      --tf-border-40: #2c2b28;
+      --tf-border-50: #3d3b37;
+      --tf-border-soft: #242320;
+      --tf-slider-track: #34322e;
+      --tf-slider-range: #eceae4;
+      --tf-slider-thumb-bg: #111110;
+      --tf-slider-thumb-border: #eceae4;
+      --tf-dropdown-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+    }
+  }
+
+  :where(:root[data-theme='dark']),
+  :where(.dark),
+  .tf-dark,
+  [data-tf-theme='dark'] {
+    --tf-bg: #111110;
+    --tf-ink: #eceae4;
+    --tf-ink-60: #a19e96;
+    --tf-ink-30: #6f6d66;
+    --tf-inkslab: #f8f6f0;
+    --tf-accent: #eceae4;
+    --tf-accent-soft: #1f1e1c;
+    --tf-muted: #1a1917;
+    --tf-ring: #8f8c83;
+    --tf-border-15: #2c2b28;
+    --tf-border-40: #2c2b28;
+    --tf-border-50: #3d3b37;
+    --tf-border-soft: #242320;
+    --tf-slider-track: #34322e;
+    --tf-slider-range: #eceae4;
+    --tf-slider-thumb-bg: #111110;
+    --tf-slider-thumb-border: #eceae4;
+    --tf-dropdown-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  }
+}

@@ -6,6 +6,10 @@ import type { VariableAxisConfig } from '../types/font-source';
 
 export type GlyphResolveMode = 'char' | 'name';
 
+export type GlyphInspectorLayout = 'split' | 'split-reverse' | 'stacked';
+
+export type GlyphInspectorDensity = 'comfortable' | 'compact';
+
 export interface GlyphCellFallbackSvg {
   d: string;
   viewBox: string;

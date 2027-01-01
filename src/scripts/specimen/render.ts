@@ -6,6 +6,7 @@
 import { KIT_ICONS, type KitIconName, type KitIconShape } from '../../components/ui/kit-icons';
 import { getOpenTypeFeatureMeta } from '../../data/opentype-features';
 import { formatFontVariationSettings } from '../../lib/specimen-editor';
+import { resolveSpecimenToolbarOrder } from '../../lib/specimen-config';
 import {
   DEFAULT_SPECIMEN_FEATURE_GROUPS,
   DEFAULT_SPECIMEN_WEIGHT_OPTIONS,
@@ -328,6 +329,7 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   const fitMax = props.fitMax ?? bounds.max;
   const fitScale = props.fitScale ?? 1;
   const toolbar = props.toolbar ?? {};
+  const resolvedOrder = resolveSpecimenToolbarOrder(toolbar.order);
   const classNames = props.classNames;
 
   const showWeight = toolbar.weight !== false;
@@ -391,16 +393,26 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   host.dataset.locale = locale;
 
   const frag = doc.createDocumentFragment();
-  const toolbarEl = createEl(doc, 'div', ['tf-toolbar-basic', 'toolbar-basic', 'tf-toolbar-cluster', 'toolbar-control-cluster']);
+  const toolbarEl = createEl(doc, 'div', [
+    'tf-toolbar-basic',
+    'toolbar-basic',
+    'tf-toolbar-cluster',
+    'toolbar-control-cluster',
+    classNames?.specimenToolbar,
+  ]);
+  toolbarEl.dataset.part = 'toolbar';
+  if (resolvedOrder.chromeFirst) toolbarEl.dataset.toolbarOrder = 'chrome-first';
   toolbarEl.setAttribute('role', 'group');
   toolbarEl.setAttribute('aria-label', labels.controlsAria);
 
   const slotStart = createEl(doc, 'div', ['tf-toolbar-slot', 'tf-toolbar-slot--start']);
+  slotStart.dataset.part = 'slot-toolbar-start';
   slotStart.dataset.slotTarget = 'toolbar-start';
   for (const child of slotted['toolbar-start']) slotStart.appendChild(child);
   toolbarEl.appendChild(slotStart);
 
-  const metrics = createEl(doc, 'div', ['tf-toolbar-metrics', 'toolbar-basic-metrics']);
+  const metrics = createEl(doc, 'div', ['tf-toolbar-metrics', 'toolbar-basic-metrics', classNames?.specimenMetrics]);
+  metrics.dataset.part = 'toolbar-metrics';
   if (showWeight) {
     const weightGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--weight', 'toolbar-group', 'toolbar-group--weight']);
     if (weightSet.options.length > 1) {
@@ -450,7 +462,8 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
     readout: string,
   ) => {
     const g = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--slider', 'toolbar-group', 'toolbar-group--slider', ...groupExtra]);
-    const lbl = createEl(doc, 'label', ['tf-sp-slider', 'slider', 'sp-slider']);
+    const lbl = createEl(doc, 'label', ['tf-sp-slider', 'slider', 'sp-slider', classNames?.specimenSlider]);
+    lbl.dataset.part = 'slider';
     const spVal = createEl(doc, 'span', ['tf-sp-val', 'sp-val']);
     spVal.dataset.role = `${roleName}-val`;
     spVal.dataset.editable = 'true';
@@ -486,11 +499,14 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   }
   toolbarEl.appendChild(metrics);
 
-  const chromeWrap = createEl(doc, 'div', ['tf-toolbar-chrome', 'toolbar-basic-chrome']);
+  const chromeWrap = createEl(doc, 'div', ['tf-toolbar-chrome', 'toolbar-basic-chrome', classNames?.specimenChrome]);
+  chromeWrap.dataset.part = 'toolbar-chrome';
 
   if (presets.length > 0) {
     const presetGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--presets']);
-    const select = createEl(doc, 'select', ['tf-preset-select']);
+    if (resolvedOrder.custom) presetGroup.style.order = String(resolvedOrder.chrome.presets);
+    const select = createEl(doc, 'select', ['tf-preset-select', classNames?.specimenPresets]);
+    select.dataset.part = 'presets';
     select.dataset.role = 'preset-select';
     select.setAttribute('aria-label', labels.presetsLabel);
     const placeholderOpt = createEl(doc, 'option');
@@ -512,7 +528,9 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
 
   if (swatches.length > 0) {
     const swatchGroupWrap = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--swatches']);
-    const swatchGroup = createEl(doc, 'div', ['tf-swatch-group']);
+    if (resolvedOrder.custom) swatchGroupWrap.style.order = String(resolvedOrder.chrome.swatches);
+    const swatchGroup = createEl(doc, 'div', ['tf-swatch-group', classNames?.specimenSwatches]);
+    swatchGroup.dataset.part = 'swatches';
     swatchGroup.setAttribute('role', 'group');
     swatchGroup.setAttribute('aria-label', labels.swatchesLabel);
     swatches.forEach((swatch, idx) => {
@@ -533,8 +551,9 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   }
 
   const makeIconBtn = (cls: string, roleName: string, label: string, icon?: KitIconName, pressed?: boolean, textContent?: string) => {
-    const b = createEl(doc, 'button', [cls, cls.replace(/^tf-/u, '')]);
+    const b = createEl(doc, 'button', [cls, cls.replace(/^tf-/u, ''), classNames?.specimenButton]);
     b.type = 'button';
+    b.dataset.part = 'button';
     b.dataset.role = roleName;
     b.title = label;
     b.setAttribute('aria-label', label);
@@ -549,11 +568,13 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   );
   if (showAlign || showColumns || hasExtras) {
     const layout = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--buttons', 'tf-toolbar-group--layout', 'toolbar-group', 'toolbar-group--buttons', 'toolbar-group--layout']);
+    if (resolvedOrder.custom) layout.style.order = String(resolvedOrder.chrome.layout);
     layout.setAttribute('role', 'group');
     layout.setAttribute('aria-label', labels.layout);
 
     if (showAlign) {
-      const alignGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--align']);
+      const alignGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--align', classNames?.specimenButtonGroup]);
+      alignGroup.dataset.part = 'button-group';
       alignGroup.setAttribute('role', 'group');
       alignGroup.setAttribute('aria-label', labels.alignmentLabel);
       alignGroup.append(
@@ -567,7 +588,8 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
     }
 
     if (showColumns) {
-      const colsGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--cols']);
+      const colsGroup = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--cols', classNames?.specimenButtonGroup]);
+      colsGroup.dataset.part = 'button-group';
       colsGroup.setAttribute('role', 'group');
       colsGroup.setAttribute('aria-label', labels.columnsLabel);
       colsGroup.append(
@@ -579,7 +601,8 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
     }
 
     if (hasExtras) {
-      const extras = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--extras']);
+      const extras = createEl(doc, 'div', ['tf-btn-group', 'tf-btn-group--extras', classNames?.specimenButtonGroup]);
+      extras.dataset.part = 'button-group';
       extras.setAttribute('role', 'group');
       if (showSyncToggle) extras.appendChild(makeIconBtn('tf-btn-icon', 'sync-toggle', labels.syncAllLabel, 'link', true));
       if (toolbar.direction) extras.appendChild(makeIconBtn('tf-btn-icon', 'dir-toggle', labels.directionToggle, undefined, dir === 'rtl', dir === 'rtl' ? labels.directionRtl : labels.directionLtr));
@@ -594,6 +617,7 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
 
   if (showOpenType) {
     const otGroup = createEl(doc, 'div', ['tf-toolbar-group', 'tf-toolbar-group--opentype', 'toolbar-group', 'toolbar-group--opentype']);
+    if (resolvedOrder.custom) otGroup.style.order = String(resolvedOrder.chrome.openType);
     const otMenu = createEl(doc, 'div', ['tf-select', 'tf-opentype-menu', 'opentype-menu', classNames?.dropdownRoot]);
     otMenu.dataset.role = 'ot-menu';
     otMenu.dataset.ssSkip = '1';
@@ -633,9 +657,11 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   }
 
   if (showMobileDrawer) {
-    const moreBtn = createEl(doc, 'button', ['tf-btn-icon', 'tf-btn-mobile-more']);
+    const moreBtn = createEl(doc, 'button', ['tf-btn-icon', 'tf-btn-mobile-more', classNames?.specimenButton]);
     moreBtn.type = 'button';
+    moreBtn.dataset.part = 'button';
     moreBtn.dataset.role = 'mobile-more';
+    if (resolvedOrder.custom) moreBtn.style.order = '98';
     moreBtn.title = labels.mobileMoreLabel;
     moreBtn.setAttribute('aria-label', labels.mobileMoreLabel);
     moreBtn.setAttribute('aria-expanded', 'false');
@@ -644,7 +670,9 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   }
 
   const slotEnd = createEl(doc, 'div', ['tf-toolbar-slot', 'tf-toolbar-slot--end']);
+  slotEnd.dataset.part = 'slot-toolbar-end';
   slotEnd.dataset.slotTarget = 'toolbar-end';
+  if (resolvedOrder.custom) slotEnd.style.order = '99';
   for (const child of slotted['toolbar-end']) slotEnd.appendChild(child);
   chromeWrap.appendChild(slotEnd);
 
@@ -652,7 +680,8 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   frag.appendChild(toolbarEl);
 
   if (showAxes) {
-    const axesBar = createEl(doc, 'div', ['tf-toolbar-axes']);
+    const axesBar = createEl(doc, 'div', ['tf-toolbar-axes', classNames?.specimenAxes]);
+    axesBar.dataset.part = 'toolbar-axes';
     axesBar.setAttribute('role', 'group');
     axesBar.setAttribute('aria-label', labels.axesLabel);
     for (const axis of axes) {
@@ -689,7 +718,14 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   copyStatus.setAttribute('aria-live', 'polite');
   frag.appendChild(copyStatus);
 
-  const editor = createEl(doc, 'div', ['tf-specimen-editor', 'specimen-editor', 'tf-specimen-editor--static', 'specimen-editor--static']);
+  const editor = createEl(doc, 'div', [
+    'tf-specimen-editor',
+    'specimen-editor',
+    'tf-specimen-editor--static',
+    'specimen-editor--static',
+    classNames?.specimenEditor,
+  ]);
+  editor.dataset.part = 'editor';
   editor.contentEditable = 'true';
   editor.spellcheck = false;
   editor.setAttribute('role', 'textbox');
@@ -732,6 +768,7 @@ export function renderSpecimenDom(host: HTMLElement, props: SpecimenRenderProps)
   frag.appendChild(editor);
 
   const slotAfter = createEl(doc, 'div', ['tf-after-editor-slot']);
+  slotAfter.dataset.part = 'slot-after-editor';
   slotAfter.dataset.slotTarget = 'after-editor';
   for (const child of slotted['after-editor']) slotAfter.appendChild(child);
   frag.appendChild(slotAfter);

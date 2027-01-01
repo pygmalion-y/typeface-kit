@@ -16,6 +16,7 @@ import type {
   SpecimenDensity,
   SpecimenSyncField,
   SpecimenToolbarOptions,
+  SpecimenToolbarOrderItem,
   SpecimenUrlSyncMode,
 } from './specimen-schema';
 import { parseVariableFontStyleToken } from './font-weight-token';
@@ -37,6 +38,56 @@ import { resolveWeightSet, type ResolvedWeightSet, type WeightOption } from './w
 export { resolveWeightSet, type ResolvedWeightSet, type WeightOption };
 
 export type SpecimenMode = 'word' | 'phrase' | 'paragraph';
+
+export type SpecimenToolbarChromeOrderKey = Exclude<SpecimenToolbarOrderItem, 'metrics'>;
+
+export interface ResolvedSpecimenToolbarOrder {
+  custom: boolean;
+  chromeFirst: boolean;
+  chrome: Record<SpecimenToolbarChromeOrderKey, number>;
+}
+
+const DEFAULT_TOOLBAR_CHROME_ORDER: readonly SpecimenToolbarChromeOrderKey[] = [
+  'presets',
+  'swatches',
+  'layout',
+  'openType',
+];
+
+/** Resolves flex ordering for `<type-specimen>` toolbar groups from an optional `toolbar.order` array. */
+export function resolveSpecimenToolbarOrder(
+  order?: readonly SpecimenToolbarOrderItem[],
+): ResolvedSpecimenToolbarOrder {
+  const defaultChrome: Record<SpecimenToolbarChromeOrderKey, number> = {
+    presets: 0,
+    swatches: 1,
+    layout: 2,
+    openType: 3,
+  };
+  if (!order || order.length === 0) {
+    return { custom: false, chromeFirst: false, chrome: defaultChrome };
+  }
+
+  const metricsIdx = order.indexOf('metrics');
+  const firstChromeIdx = order.findIndex((item) => item !== 'metrics');
+  const chromeFirst = firstChromeIdx !== -1 && (metricsIdx === -1 || firstChromeIdx < metricsIdx);
+
+  const orderedChrome: SpecimenToolbarChromeOrderKey[] = [];
+  for (const item of order) {
+    if (item === 'metrics') continue;
+    if (!orderedChrome.includes(item)) orderedChrome.push(item);
+  }
+  for (const fallback of DEFAULT_TOOLBAR_CHROME_ORDER) {
+    if (!orderedChrome.includes(fallback)) orderedChrome.push(fallback);
+  }
+
+  const chrome: Record<SpecimenToolbarChromeOrderKey, number> = { ...defaultChrome };
+  orderedChrome.forEach((key, idx) => {
+    chrome[key] = idx;
+  });
+
+  return { custom: true, chromeFirst, chrome };
+}
 
 export interface SpecimenPlaygroundInput {
   mode?: SpecimenMode;

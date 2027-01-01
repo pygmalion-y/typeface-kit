@@ -92,6 +92,26 @@ export interface GlyphOutlineToggleDetail {
   enabled: boolean;
 }
 
+export interface GlyphInspectorSelectOptions {
+  category?: string;
+  features?: string;
+  lang?: string;
+}
+
+export interface GlyphInspectorStateSnapshot {
+  weightToken: string;
+  glyph: string;
+  label: string;
+  resolve: 'char' | 'name';
+  features: string;
+  lang: string;
+  unicode: string;
+  showOutlines: boolean;
+  axes: Record<string, number>;
+  searchQuery: string;
+  protectionMode: string;
+}
+
 export interface GlyphFontLoadDetail {
   faceKey: string;
   faceIndex: 0 | 1;

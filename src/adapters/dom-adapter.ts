@@ -54,7 +54,17 @@ export interface MountedElementHandle<TElement extends HTMLElement, TProps> {
   destroy: () => void;
 }
 
-const SPECIMEN_META_KEYS = new Set(['onReady', 'onChange', 'onCopyCss', 'className', 'style', 'tagName']);
+const SPECIMEN_META_KEYS = new Set([
+  'onReady',
+  'onChange',
+  'onCopyCss',
+  'className',
+  'style',
+  'tagName',
+  'children',
+  'ref',
+  'elementRef',
+]);
 const GLYPH_META_KEYS = new Set([
   'onReady',
   'onGlyphSelect',
@@ -65,6 +75,9 @@ const GLYPH_META_KEYS = new Set([
   'className',
   'style',
   'tagName',
+  'children',
+  'ref',
+  'elementRef',
 ]);
 
 export function extractSpecimenRenderProps(props: SpecimenAdapterProps): SpecimenRenderProps {

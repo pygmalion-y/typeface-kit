@@ -19,7 +19,7 @@ export interface VueRefLike<T> {
 
 export interface VueRuntimeLike {
   defineComponent: (options: Record<string, unknown>) => unknown;
-  h: (type: string, props?: Record<string, unknown> | null) => unknown;
+  h: (type: string, props?: Record<string, unknown> | null, children?: unknown) => unknown;
   ref: <T>(initial: T) => VueRefLike<T>;
   onMounted: (fn: () => void) => void;
   onBeforeUnmount: (fn: () => void) => void;
@@ -32,6 +32,12 @@ const SPECIMEN_PROP_KEYS = [
   'fontFamily',
   'text',
   'mode',
+  'chrome',
+  'density',
+  'syncGroup',
+  'syncFields',
+  'syncUrl',
+  'syncUrlPrefix',
   'fontSize',
   'mobileFontSize',
   'lineHeight',
@@ -77,6 +83,8 @@ const GLYPH_PROP_KEYS = [
   'initial',
   'canvasCursor',
   'searchable',
+  'layout',
+  'density',
   'locale',
   'labels',
   'protection',
@@ -96,12 +104,31 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
     name: 'TypefaceSpecimen',
     props: [...SPECIMEN_PROP_KEYS],
     emits: ['ready', 'change', 'copy-css'],
-    setup(props: SpecimenAdapterProps, ctx: { emit: (event: string, payload: unknown) => void }) {
+    setup(
+      props: SpecimenAdapterProps,
+      ctx: {
+        emit: (event: string, payload: unknown) => void;
+        slots?: { default?: () => unknown };
+        expose?: (exposed: Record<string, unknown>) => void;
+      },
+    ) {
       const elRef = runtime.ref<TypefaceSpecimenElement | null>(null);
       let stopEvents: (() => void) | null = null;
       const sync = () => {
         if (elRef.value) applySpecimenProps(elRef.value, props);
       };
+
+      ctx.expose?.({
+        element: elRef,
+        getState: () => elRef.value?.getState() ?? null,
+        setState: (patch: Parameters<TypefaceSpecimenElement['setState']>[0]) => elRef.value?.setState(patch),
+        setText: (text: string) => elRef.value?.setText(text),
+        setAxis: (tag: string, value: number) => elRef.value?.setAxis(tag, value),
+        toggleFeature: (tag: string, enabled?: boolean) => elRef.value?.toggleFeature(tag, enabled),
+        setSwatch: (swatch: Parameters<TypefaceSpecimenElement['setSwatch']>[0]) => elRef.value?.setSwatch(swatch),
+        reset: () => elRef.value?.reset(),
+        getCss: () => elRef.value?.getCss() ?? '',
+      });
 
       runtime.onMounted(() => {
         const tagName = props.tagName ?? 'type-specimen';
@@ -126,12 +153,16 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
         stopEvents = null;
       });
 
-      return () =>
-        runtime.h(props.tagName ?? 'type-specimen', {
+      return () => {
+        const attrs = {
           ref: elRef,
           class: props.className,
           style: props.style,
-        });
+        };
+        return ctx.slots?.default
+          ? runtime.h(props.tagName ?? 'type-specimen', attrs, ctx.slots.default())
+          : runtime.h(props.tagName ?? 'type-specimen', attrs);
+      };
     },
   });
 
@@ -139,12 +170,31 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
     name: 'GlyphsInspector',
     props: [...GLYPH_PROP_KEYS],
     emits: ['ready', 'glyph-select', 'axis-change', 'outline-toggle', 'font-load', 'font-error'],
-    setup(props: GlyphInspectorAdapterProps, ctx: { emit: (event: string, payload: unknown) => void }) {
+    setup(
+      props: GlyphInspectorAdapterProps,
+      ctx: {
+        emit: (event: string, payload: unknown) => void;
+        slots?: { default?: () => unknown };
+        expose?: (exposed: Record<string, unknown>) => void;
+      },
+    ) {
       const elRef = runtime.ref<GlyphInspectorElement | null>(null);
       let stopEvents: (() => void) | null = null;
       const sync = () => {
         if (elRef.value) applyGlyphInspectorProps(elRef.value, props);
       };
+
+      ctx.expose?.({
+        element: elRef,
+        getState: () => elRef.value?.getState() ?? null,
+        selectGlyph: (charOrKey: string, options?: Parameters<GlyphInspectorElement['selectGlyph']>[1]) =>
+          elRef.value?.selectGlyph(charOrKey, options) ?? false,
+        setWeight: (token: string) => elRef.value?.setWeight(token),
+        setAxis: (tag: string, value: number) => elRef.value?.setAxis(tag, value),
+        setAxes: (coords: Readonly<Record<string, number>>) => elRef.value?.setAxes(coords),
+        toggleOutlines: (enabled?: boolean) => elRef.value?.toggleOutlines(enabled),
+        setSearch: (query: string) => elRef.value?.setSearch(query),
+      });
 
       runtime.onMounted(() => {
         const tagName = props.tagName ?? 'glyph-inspector';
@@ -172,12 +222,16 @@ export function createVueAdapters(runtime: VueRuntimeLike) {
         stopEvents = null;
       });
 
-      return () =>
-        runtime.h(props.tagName ?? 'glyph-inspector', {
+      return () => {
+        const attrs = {
           ref: elRef,
           class: props.className,
           style: props.style,
-        });
+        };
+        return ctx.slots?.default
+          ? runtime.h(props.tagName ?? 'glyph-inspector', attrs, ctx.slots.default())
+          : runtime.h(props.tagName ?? 'glyph-inspector', attrs);
+      };
     },
   });
 

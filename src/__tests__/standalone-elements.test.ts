@@ -21,6 +21,8 @@ describe('standalone Web Components & compiled dist/ artifacts', () => {
           'font-url',
           'chars',
           'weight',
+          'layout',
+          'density',
           'searchable',
           'protection-mode',
           'outline-endpoint',
@@ -57,6 +59,9 @@ describe('standalone Web Components & compiled dist/ artifacts', () => {
       expect(existsSync(path.join(DIST_DIR, 'index.d.ts'))).toBe(true);
       expect(existsSync(path.join(DIST_DIR, 'elements.d.ts'))).toBe(true);
       expect(existsSync(path.join(DIST_DIR, 'components/Specimen.astro'))).toBe(true);
+      expect(existsSync(path.join(DIST_DIR, 'styles/headless.css'))).toBe(true);
+      expect(existsSync(path.join(DIST_DIR, 'styles/themes/editorial.css'))).toBe(true);
+      expect(existsSync(path.join(DIST_DIR, 'styles/themes/brutalist.css'))).toBe(true);
     },
   );
 });

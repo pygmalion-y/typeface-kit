@@ -14,6 +14,10 @@
     display: none;
   }
 
+  .tf-toolbar-basic[data-toolbar-order='chrome-first'] .tf-toolbar-chrome {
+    order: -1;
+  }
+
   .tf-toolbar-slot {
     display: inline-flex;
     align-items: center;

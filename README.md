@@ -251,10 +251,16 @@ sp.destroy();
 `<Specimen />` and `<type-specimen>` support layout presets, granular toolbar composition, Light DOM slots, multi-specimen sync, URL state persistence, and an imperative API:
 
 - **Chrome & density** — Set `chrome` to `'visible'` (default), `'shy'` (hover/focus reveal), `'floating'` (sticky bottom bar), or `'none'` (headless), and `density` to `'comfortable'` or `'compact'`.
-- **Granular toolbar controls** — Toggle any built-in control independently via `toolbar` (`weight`, `size`, `lineHeight`, `letterSpacing`, `align`, `columns`, `openType`, `swatches`, `presets`, `syncToggle`, `mobileDrawer`). Click any numeric slider readout to type an exact value.
-- **Light DOM slots** — Inject custom buttons, badges, or captions via `toolbar-start`, `toolbar-end`, and `after-editor` slots (in Astro `<Specimen />` or `<div data-slot="toolbar-end">` inside `<type-specimen>`).
+- **Granular toolbar controls & ordering** — Toggle any built-in control independently via `toolbar` (`weight`, `size`, `lineHeight`, `letterSpacing`, `align`, `columns`, `openType`, `swatches`, `presets`, `syncToggle`, `mobileDrawer`), and reorder toolbar groups via `toolbar.order` (`['openType', 'layout', 'metrics', 'swatches', 'presets']`). Click any numeric slider readout to type an exact value.
+- **Light DOM slots** — Inject custom buttons, badges, or captions via `toolbar-start`, `toolbar-end`, and `after-editor` slots in Astro `<Specimen />` (shared across blocks or overridden per block with `toolbar-start-0`, `toolbar-end-1`, `after-editor-0`, etc.), React `children`, Vue default slots, or `<div data-slot="toolbar-end">` inside `<type-specimen>`.
 - **Multi-specimen sync & shareable URLs** — Give multiple specimens the same `syncGroup` (and optional `syncFields`) to broadcast live edits across testers, or enable `syncUrl: 'hash' | 'query'` for shareable specimen links.
-- **Imperative API** — Call `el.getState()`, `el.setState(patch)`, `el.setText(text)`, `el.setAxis(tag, value)`, `el.toggleFeature(tag)`, `el.setSwatch(swatch)`, `el.reset()`, and `el.getCss()` directly on `<type-specimen>`.
+- **Imperative API** — Call `el.getState()`, `el.setState(patch)`, `el.setText(text)`, `el.setAxis(tag, value)`, `el.toggleFeature(tag)`, `el.setSwatch(swatch)`, `el.reset()`, and `el.getCss()` directly on `<type-specimen>`, via React `ref` / `elementRef` (`forwardRef`), or via Vue template `ref` (`expose`).
+
+`<GlyphsInspector />` and `<glyph-inspector>` now match the same customization ergonomics:
+
+- **Container-query responsive layouts & density** — Responds automatically to container width (`@container tf-gi`, not just viewport width), supports `layout` (`'split' | 'split-reverse' | 'stacked'`) and `density` (`'comfortable' | 'compact'`), and exposes layout tokens (`--tf-gi-layout-columns`, `--tf-gi-grid-cols`, `--tf-gi-canvas-height`, plus `-md` / `-sm` / `-reverse` / `-stacked` variants).
+- **Light DOM slots** — Inject custom UI into `toolbar-start`, `toolbar-end`, `canvas-actions`, `before-grid`, and `after-grid` slots (preserved across standalone re-renders and reconciled safely in React/Vue).
+- **Imperative API & non-destructive patching** — Call `getState()`, `selectGlyph(charOrKey, options?)`, `setWeight(token)`, `setAxis(tag, value)`, `setAxes(coords)`, `toggleOutlines(enabled?)`, and `setSearch(query)` directly on `<glyph-inspector>` or via Vue `expose`. Updates to `layout`, `density`, `fontFamily`, and `selectedWeight` patch live state without tearing down the DOM or re-fetching fonts.
 
 ```html
 <type-specimen
@@ -303,17 +309,31 @@ Override any `--tf-*` token in a higher-priority layer (e.g., `@layer features`)
 | **Typography** | `--tf-font-ui` |
 | **Bézier Outlines** | `--tf-node-corner`, `--tf-node-smooth`, `--tf-node-handle` |
 
-### Tailwind v4 & shadcn/ui Bridge
+### Theme Presets, Headless Mode & shadcn/ui Bridge
 
-Import the optional bridge stylesheet to map `--tf-*` tokens directly onto your live shadcn CSS variables (`--background`, `--foreground`, `--muted`, `--muted-foreground`, `--primary`, `--accent`, `--border`, `--input`, `--ring`, `--radius`):
+Load an optional theme skin after the core stylesheet (or import `headless.css` alone for structural layout with zero opinionated colors, borders, or shadows):
+
+```ts
+// Warm editorial skin (hairline rules, sharp radii, flat elevation)
+import '@pygmalion-y/typeface-kit/styles/all.css';
+import '@pygmalion-y/typeface-kit/styles/themes/editorial.css';
+
+// Stark brutalist skin (high contrast, zero radii, monospace chrome)
+import '@pygmalion-y/typeface-kit/styles/themes/brutalist.css';
+
+// Structural layout only (bring your own Tailwind / UnoCSS / custom design system)
+import '@pygmalion-y/typeface-kit/styles/headless.css';
+```
+
+For Tailwind v4 + shadcn/ui projects, import the variable bridge to map `--tf-*` tokens directly onto your live shadcn CSS variables (`--background`, `--foreground`, `--muted`, `--muted-foreground`, `--primary`, `--accent`, `--border`, `--input`, `--ring`, `--radius`):
 
 ```ts
 import '@pygmalion-y/typeface-kit/styles/shadcn.css';
 ```
 
-### Host Class Hooks
+### `data-part` Selectors & Host Class Hooks
 
-Pass `classNames?: KitControlClassNames` to map internal kit controls onto your own design-system classes.
+Every major internal element emits a stable `data-part` attribute (e.g., `[data-part="toolbar"]`, `[data-part="toolbar-metrics"]`, `[data-part="editor"]`, `[data-part="canvas-wrapper"]`, `[data-part="grid"]`, `[data-part="cell"]`, and `[data-part="slot-*"]`). Pass `classNames?: KitControlClassNames` to map dropdowns, toggles, toolbars, sliders, button groups, swatches, presets, editors, canvas wrappers, search inputs, grids, and glyph cells directly onto your own design-system classes.
 
 ## Localization (i18n)
 
@@ -363,7 +383,7 @@ At build time, `resolveGlyphInspector()` bakes glyph paths into JSON and strips 
 
 ### 2. Single-Glyph Server / Worker Endpoint (`endpoint`)
 
-Serve one requested `(face, gid, axes)` glyph at a time with `createGlyphOutlineHandler` (runtime-agnostic, zero `node:*` imports—ready for Cloudflare Workers, Vercel Edge, or Astro SSR):
+Serve one requested `(face, gid, axes)` glyph at a time with `createGlyphOutlineHandler` (runtime-agnostic, zero `node:*` imports—ready for Cloudflare Workers, Vercel Edge, or Astro SSR; uses the same spec-compliant TrueType `gvar` + IUP evaluator as direct mode):
 
 ```ts
 import { createGlyphOutlineHandler } from '@pygmalion-y/typeface-kit/protection';
@@ -422,6 +442,9 @@ export default defineConfig({
 | `@pygmalion-y/typeface-kit/protection` | Runtime-agnostic outline handler, edge guard, HMAC signing, Vite plugin, CSP helper |
 | `@pygmalion-y/typeface-kit/node` | Node-only build helpers (`prepareShowcaseFont`, etc.) |
 | `@pygmalion-y/typeface-kit/styles/all.css` | Full layered stylesheet (`bundle.css` for single-file CDN, `shadcn.css` for shadcn/ui bridge) |
+| `@pygmalion-y/typeface-kit/styles/headless.css` | Structural layout & functional state styles only (zero opinionated visual chrome) |
+| `@pygmalion-y/typeface-kit/styles/themes/editorial.css` | Optional editorial theme preset (warm paper, hairline borders, sharp radii) |
+| `@pygmalion-y/typeface-kit/styles/themes/brutalist.css` | Optional brutalist theme preset (stark polarity, zero radii, monospace chrome) |
 
 ## FAQ
 

@@ -9,6 +9,8 @@ import {
   normalizeVariableAxes,
   type GlyphCategory,
   type GlyphCellRef,
+  type GlyphInspectorDensity,
+  type GlyphInspectorLayout,
   type GlyphVariableFont,
 } from '../../lib/glyph-inspector-model';
 import { DEFAULT_GLYPH_INSPECTOR_WEIGHT_OPTIONS } from '../../lib/specimen-presets';
@@ -44,6 +46,8 @@ export interface GlyphInspectorRenderProps {
   initial?: GlyphCellRef;
   canvasCursor?: string;
   searchable?: boolean;
+  layout?: GlyphInspectorLayout;
+  density?: GlyphInspectorDensity;
   locale?: string;
   labels?: Partial<GlyphInspectorLabels>;
   protection?: ProtectionConfig;
@@ -62,8 +66,38 @@ const DEFAULT_ASCII_CATEGORIES: readonly GlyphCategorySimpleInput[] = [
   { name: 'Punctuation', chars: '.,:;!?-–—()[]{}&@#%' },
 ];
 
+const INSPECTOR_SLOT_NAMES = [
+  'toolbar-start',
+  'toolbar-end',
+  'canvas-actions',
+  'before-grid',
+  'after-grid',
+] as const;
+
+type InspectorSlotName = (typeof INSPECTOR_SLOT_NAMES)[number];
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let autoInspectorCounter = 0;
+
+/** Collects and detaches user-supplied Light DOM slot children so they survive re-renders. */
+function collectInspectorSlottedChildren(host: HTMLElement): Record<InspectorSlotName, Element[]> {
+  const buckets: Record<InspectorSlotName, Element[]> = {
+    'toolbar-start': [],
+    'toolbar-end': [],
+    'canvas-actions': [],
+    'before-grid': [],
+    'after-grid': [],
+  };
+  const candidates = host.querySelectorAll('[data-slot], [slot]');
+  for (const el of Array.from(candidates)) {
+    const name = (el.getAttribute('data-slot') ?? el.getAttribute('slot') ?? '').trim() as InspectorSlotName;
+    if (!INSPECTOR_SLOT_NAMES.includes(name)) continue;
+    if (el.closest('glyph-inspector') !== host) continue;
+    el.remove();
+    buckets[name].push(el);
+  }
+  return buckets;
+}
 
 function addClasses(el: Element, classes: Array<string | undefined | false | null>): void {
   for (const item of classes) {
@@ -115,6 +149,9 @@ function normalizeCategories(props: GlyphInspectorRenderProps): GlyphCategory[] 
 /** Renders full `<glyph-inspector>` Light DOM using pure DOM APIs (zero `innerHTML`). */
 export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspectorRenderProps): void {
   const doc = host.ownerDocument;
+  const slotted = collectInspectorSlottedChildren(host);
+  const layout: GlyphInspectorLayout = props.layout ?? 'split';
+  const density: GlyphInspectorDensity = props.density ?? 'comfortable';
   const locale = props.locale ?? 'en';
   const isZh = locale.toLowerCase().startsWith('zh');
   const ariaSeparator = isZh ? '：' : ': ';
@@ -165,6 +202,10 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   host.dataset.nosnippet = '';
   host.dataset.locale = locale;
   host.dataset.prefix = idPrefix;
+  if (layout !== 'split') host.dataset.layout = layout;
+  else delete host.dataset.layout;
+  if (density !== 'comfortable') host.dataset.density = density;
+  else delete host.dataset.density;
   host.dataset.protectionMode = protectionMode;
   host.dataset.primaryFaceId = props.primaryFaceId ?? safeVariableFont?.faceId ?? 'roman';
 
@@ -227,12 +268,29 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     frag.appendChild(script);
   }
 
-  const row = createEl(doc, 'div', ['tf-gi-row', 'glyph-component-row']);
-  const sidebar = createEl(doc, 'div', ['tf-gi-sidebar', 'glyph-sidebar']);
+  const row = createEl(doc, 'div', ['tf-gi-row', 'glyph-component-row', classNames?.inspectorRow]);
+  row.dataset.part = 'row';
+  if (layout !== 'split') row.dataset.layout = layout;
+  const sidebar = createEl(doc, 'div', ['tf-gi-sidebar', 'glyph-sidebar', classNames?.inspectorSidebar]);
   sidebar.id = `${idPrefix}-glyph-sidebar`;
+  sidebar.dataset.part = 'sidebar';
 
-  const toolbar = createEl(doc, 'div', ['tf-gi-toolbar', 'inspector-toolbar']);
-  const controls = createEl(doc, 'div', ['tf-gi-controls', 'inspector-controls', 'tf-toolbar-cluster', 'toolbar-control-cluster']);
+  const toolbar = createEl(doc, 'div', ['tf-gi-toolbar', 'inspector-toolbar', classNames?.inspectorToolbar]);
+  toolbar.dataset.part = 'toolbar';
+  const slotToolbarStart = createEl(doc, 'div', ['tf-gi-slot', 'tf-gi-slot--toolbar-start']);
+  slotToolbarStart.dataset.part = 'slot-toolbar-start';
+  slotToolbarStart.dataset.slotTarget = 'toolbar-start';
+  for (const child of slotted['toolbar-start']) slotToolbarStart.appendChild(child);
+  toolbar.appendChild(slotToolbarStart);
+
+  const controls = createEl(doc, 'div', [
+    'tf-gi-controls',
+    'inspector-controls',
+    'tf-toolbar-cluster',
+    'toolbar-control-cluster',
+    classNames?.inspectorControls,
+  ]);
+  controls.dataset.part = 'controls';
   if (weightOptions.length > 1) {
     const selectId = `${idPrefix}-gi-weight`;
     const triggerId = `${selectId}-trigger`;
@@ -325,10 +383,16 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     controls.appendChild(hint);
   }
   toolbar.appendChild(controls);
+  const slotToolbarEnd = createEl(doc, 'div', ['tf-gi-slot', 'tf-gi-slot--toolbar-end']);
+  slotToolbarEnd.dataset.part = 'slot-toolbar-end';
+  slotToolbarEnd.dataset.slotTarget = 'toolbar-end';
+  for (const child of slotted['toolbar-end']) slotToolbarEnd.appendChild(child);
+  toolbar.appendChild(slotToolbarEnd);
   sidebar.appendChild(toolbar);
 
   if (primaryAxis) {
-    const axesStack = createEl(doc, 'div', ['tf-gi-axes-stack']);
+    const axesStack = createEl(doc, 'div', ['tf-gi-axes-stack', classNames?.inspectorAxes]);
+    axesStack.dataset.part = 'axes';
     const pWrap = createEl(doc, 'div', ['tf-gi-axis-scrubber', 'glyph-axis-scrubber']);
     pWrap.dataset.glyphAxisScrubber = '';
     const pLabels = createEl(doc, 'div', ['tf-gi-axis-labels', 'glyph-axis-scrubber-labels']);
@@ -399,11 +463,14 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     sidebar.appendChild(axesStack);
   }
 
-  const canvasWrap = createEl(doc, 'div', ['tf-gi-canvas-wrapper', 'inspector-canvas-wrapper']);
+  const canvasWrap = createEl(doc, 'div', ['tf-gi-canvas-wrapper', 'inspector-canvas-wrapper', classNames?.inspectorCanvasWrapper]);
+  canvasWrap.dataset.part = 'canvas-wrapper';
   canvasWrap.style.setProperty('--tf-gi-canvas-cursor', canvasCursor);
   const header = createEl(doc, 'div', ['tf-gi-canvas-header', 'inspector-canvas-header']);
+  header.dataset.part = 'canvas-header';
   const identity = createEl(doc, 'div', ['tf-gi-canvas-identity', 'inspector-canvas-identity']);
   const uBtn = createEl(doc, 'button', ['tf-gi-unicode-tag', 'unicode-tag']);
+  uBtn.dataset.part = 'unicode-tag';
   uBtn.type = 'button';
   uBtn.id = `${idPrefix}-inspector-unicode`;
   uBtn.dataset.role = 'unicode-tag';
@@ -414,6 +481,7 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     initialCell.label,
   );
   const metaEl = createEl(doc, 'span', ['tf-gi-meta-detail', 'glyph-meta-detail']);
+  metaEl.dataset.part = 'meta-detail';
   metaEl.id = `${idPrefix}-inspector-meta`;
   metaEl.dataset.role = 'meta-detail';
   metaEl.hidden = !metaText;
@@ -425,7 +493,13 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   copyStatus.setAttribute('aria-live', 'polite');
   identity.append(uBtn, metaEl, copyStatus);
 
+  const slotCanvasActions = createEl(doc, 'div', ['tf-gi-slot', 'tf-gi-slot--canvas-actions']);
+  slotCanvasActions.dataset.part = 'slot-canvas-actions';
+  slotCanvasActions.dataset.slotTarget = 'canvas-actions';
+  for (const child of slotted['canvas-actions']) slotCanvasActions.appendChild(child);
+
   const legend = createEl(doc, 'div', ['tf-gi-outline-legend', 'outline-legend']);
+  legend.dataset.part = 'outline-legend';
   legend.setAttribute('aria-label', labels.legendAria);
   for (const [kind, text] of [['corner', labels.nodeCorner], ['smooth', labels.nodeSmooth], ['handle', labels.nodeHandle]] as const) {
     const item = createEl(doc, 'span', ['tf-gi-outline-legend__item', 'outline-legend__item']);
@@ -436,7 +510,7 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     item.append(sw, t);
     legend.appendChild(item);
   }
-  header.append(identity, legend);
+  header.append(identity, slotCanvasActions, legend);
 
   const standin = createEl(doc, 'div', ['tf-gi-standin', 'glyph-canvas-standin']);
   standin.setAttribute('aria-hidden', 'true');
@@ -458,7 +532,8 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   retry.textContent = labels.retry;
   status.append(stText, retry);
 
-  const canvas = createEl(doc, 'canvas', ['tf-gi-canvas', 'glyph-inspector-canvas']);
+  const canvas = createEl(doc, 'canvas', ['tf-gi-canvas', 'glyph-inspector-canvas', classNames?.inspectorCanvas]);
+  canvas.dataset.part = 'canvas';
   canvas.id = `${idPrefix}-glyph-canvas`;
   canvas.dataset.role = 'canvas';
   canvas.setAttribute('role', 'img');
@@ -471,9 +546,16 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   sidebar.appendChild(canvasWrap);
 
   const panelShell = createEl(doc, 'div', ['tf-gi-panel-shell', 'glyph-inspector-panel-shell']);
+  panelShell.dataset.part = 'panel-shell';
+  const slotBeforeGrid = createEl(doc, 'div', ['tf-gi-slot', 'tf-gi-slot--before-grid']);
+  slotBeforeGrid.dataset.part = 'slot-before-grid';
+  slotBeforeGrid.dataset.slotTarget = 'before-grid';
+  for (const child of slotted['before-grid']) slotBeforeGrid.appendChild(child);
+  panelShell.appendChild(slotBeforeGrid);
   if (props.searchable) {
     const sw = createEl(doc, 'div', ['tf-gi-search-wrap']);
-    const inp = createEl(doc, 'input', ['tf-gi-search']);
+    const inp = createEl(doc, 'input', ['tf-gi-search', classNames?.inspectorSearch]);
+    inp.dataset.part = 'search';
     inp.type = 'search';
     inp.dataset.glyphSearch = '';
     inp.placeholder = labels.searchPlaceholder;
@@ -487,7 +569,8 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   empty.textContent = labels.noMatches;
   panelShell.appendChild(empty);
 
-  const panel = createEl(doc, 'div', ['tf-gi-panel', 'glyph-inspector-panel']);
+  const panel = createEl(doc, 'div', ['tf-gi-panel', 'glyph-inspector-panel', classNames?.inspectorPanel]);
+  panel.dataset.part = 'panel';
   panel.setAttribute('role', 'region');
   panel.setAttribute('aria-label', labels.panelAria);
   panel.style.fontFamily = fontFamily;
@@ -499,7 +582,8 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
     title.textContent = formatCategory(cat.name);
     const stage = createEl(doc, 'div', ['tf-gi-category-stage', 'glyph-category-stage']);
     const catDiv = createEl(doc, 'div', ['tf-gi-category', 'glyph-category']);
-    const grid = createEl(doc, 'div', ['tf-gi-grid', 'glyph-grid']);
+    const grid = createEl(doc, 'div', ['tf-gi-grid', 'glyph-grid', classNames?.inspectorGrid]);
+    grid.dataset.part = 'grid';
     grid.setAttribute('role', 'group');
     grid.setAttribute('aria-labelledby', title.id);
     if (cat.lang) {
@@ -516,7 +600,8 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
 
     cat.cells.forEach((cell, cellIndex) => {
       const isActive = categoryIndex === initial.category && cellIndex === initial.cell;
-      const item = createEl(doc, 'div', ['tf-gi-item', 'glyph-item']);
+      const item = createEl(doc, 'div', ['tf-gi-item', 'glyph-item', classNames?.inspectorCell]);
+      item.dataset.part = 'cell';
       item.setAttribute('role', 'button');
       item.tabIndex = isActive ? 0 : -1;
       item.setAttribute('aria-pressed', isActive ? 'true' : 'false');
@@ -553,6 +638,11 @@ export function renderGlyphInspectorDom(host: HTMLElement, props: GlyphInspector
   });
 
   panelShell.appendChild(panel);
+  const slotAfterGrid = createEl(doc, 'div', ['tf-gi-slot', 'tf-gi-slot--after-grid']);
+  slotAfterGrid.dataset.part = 'slot-after-grid';
+  slotAfterGrid.dataset.slotTarget = 'after-grid';
+  for (const child of slotted['after-grid']) slotAfterGrid.appendChild(child);
+  panelShell.appendChild(slotAfterGrid);
   row.append(sidebar, panelShell);
   frag.appendChild(row);
   host.replaceChildren(frag);

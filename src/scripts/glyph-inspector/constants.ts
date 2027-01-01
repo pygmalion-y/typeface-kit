@@ -1,7 +1,23 @@
+export const GLYPH_INSPECTOR_COMPACT_MAX_WIDTH = 767;
+
 export const GLYPH_INSPECTOR_MOBILE_MQ = '(max-width: 767px)';
 
 export const GLYPH_INSPECTOR_STACKED_MQ =
   '(max-width: 767px), ((min-width: 768px) and (max-width: 1024px) and (orientation: portrait))';
+
+export function isGlyphInspectorCompactWidth(containerWidth: number, viewportMobileMatches: boolean): boolean {
+  if (Number.isFinite(containerWidth) && containerWidth > 0) {
+    return containerWidth <= GLYPH_INSPECTOR_COMPACT_MAX_WIDTH;
+  }
+  return viewportMobileMatches;
+}
+
+export function isGlyphInspectorStackedLayout(containerWidth: number, viewportStackedMatches: boolean): boolean {
+  if (Number.isFinite(containerWidth) && containerWidth > 0 && containerWidth <= GLYPH_INSPECTOR_COMPACT_MAX_WIDTH) {
+    return true;
+  }
+  return viewportStackedMatches;
+}
 
 export const GLYPH_INSPECTOR_SCROLL_FADE_LEEWAY_PX = 2;
 export const GLYPH_INSPECTOR_SCROLL_OVERFLOW_EPSILON_PX = 1;

@@ -12,7 +12,7 @@ import {
   mountGlyphInspector,
   mountSpecimen,
 } from '../adapters/dom-adapter';
-import { createReactAdapters } from '../adapters/react-factory';
+import { createReactAdapters, type ReactRuntimeLike } from '../adapters/react-factory';
 import { createVueAdapters } from '../adapters/vue-factory';
 import { glyphInspector as svelteGlyph, typefaceSpecimen as svelteSpecimen } from '../adapters/svelte';
 import {
@@ -111,7 +111,10 @@ describe('shared DOM adapter core', () => {
       className: 'x',
       style: 'color:red',
       onChange: vi.fn(),
-    });
+      children: 'slot-node',
+      ref: { current: null },
+      elementRef: { current: null },
+    } as Parameters<typeof extractSpecimenRenderProps>[0]);
     expect(spProps).toEqual({ fontFamily: 'Demo', text: 'Hi' });
 
     const giProps = extractGlyphInspectorRenderProps({
@@ -119,7 +122,10 @@ describe('shared DOM adapter core', () => {
       searchable: true,
       tagName: 'my-gi',
       onGlyphSelect: vi.fn(),
-    });
+      children: 'slot-node',
+      ref: { current: null },
+      elementRef: { current: null },
+    } as Parameters<typeof extractGlyphInspectorRenderProps>[0]);
     expect(giProps).toEqual({ fontFamily: 'Demo', searchable: true });
 
     const el = createFakeElement('type-specimen');
@@ -332,6 +338,304 @@ describe('React & Vue adapter factories', () => {
     unmountCb!();
     giNode.dispatchEvent(new CustomEvent('tf-glyph-select', { detail: { char: 'B' } }));
     expect(emitted).toHaveLength(1);
+  });
+
+  it('React adapters forward children, object/callback elementRefs, and use forwardRef when available', () => {
+    stubRegistry();
+    const spNode = createFakeElement('type-specimen');
+    const createdCalls: Array<{ type: string; props: Record<string, unknown> | null; children: unknown[] }> = [];
+    const forwardRef = vi.fn((fn: (props: Record<string, unknown>, ref: unknown) => unknown) => fn);
+    const { TypefaceSpecimen } = createReactAdapters({
+      createElement: (type, props, ...children) => {
+        createdCalls.push({ type, props: props ?? null, children });
+        return { type, props, children };
+      },
+      forwardRef: forwardRef as unknown as ReactRuntimeLike['forwardRef'],
+      useRef: <T>(initial: T) => ({ current: initial }),
+      useEffect: () => {},
+    });
+
+    expect(forwardRef).toHaveBeenCalledTimes(2);
+    const objRef = { current: null as unknown };
+    const childSlot = { type: 'a', props: { 'data-slot': 'toolbar-end' } };
+    TypefaceSpecimen({ fontFamily: 'Demo', elementRef: objRef as { current: null }, children: childSlot });
+    const call = createdCalls.at(-1)!;
+    expect(call.children).toEqual([childSlot]);
+    expect(typeof call.props?.ref).toBe('function');
+    (call.props!.ref as (n: unknown) => void)(spNode);
+    expect(objRef.current).toBe(spNode);
+
+    const cbRef = vi.fn();
+    TypefaceSpecimen({ fontFamily: 'Demo', ref: cbRef });
+    (createdCalls.at(-1)!.props!.ref as (n: unknown) => void)(spNode);
+    expect(cbRef).toHaveBeenCalledWith(spNode);
+  });
+
+  it('Vue TypefaceSpecimen forwards v0.2 props, default slots, and exposes imperative methods', () => {
+    stubRegistry();
+    const spNode = Object.assign(createFakeElement('type-specimen'), {
+      getState: vi.fn(() => ({ text: 'Hi' })),
+      setState: vi.fn(),
+      setText: vi.fn(),
+      setAxis: vi.fn(),
+      toggleFeature: vi.fn(),
+      setSwatch: vi.fn(),
+      reset: vi.fn(),
+      getCss: vi.fn(() => 'font-weight: 500;'),
+    });
+    let exposed: Record<string, unknown> | null = null;
+    let mountedCb: (() => void) | null = null;
+    const hCalls: unknown[][] = [];
+
+    const { TypefaceSpecimen } = createVueAdapters({
+      defineComponent: (opts) => opts,
+      h: (...args: unknown[]) => {
+        hCalls.push(args);
+        return { type: args[0], props: args[1], children: args[2] };
+      },
+      ref: (initial) => ({ value: initial }),
+      onMounted: (fn) => {
+        mountedCb = fn;
+      },
+      onBeforeUnmount: () => {},
+      watch: () => {},
+    }) as {
+      TypefaceSpecimen: {
+        props: string[];
+        setup: (
+          props: Record<string, unknown>,
+          ctx: {
+            emit: (e: string, p: unknown) => void;
+            slots?: { default?: () => unknown };
+            expose?: (e: Record<string, unknown>) => void;
+          },
+        ) => () => { props: { ref: { value: unknown } } };
+      };
+    };
+
+    expect(TypefaceSpecimen.props).toEqual(
+      expect.arrayContaining(['chrome', 'density', 'syncGroup', 'syncFields', 'syncUrl', 'syncUrlPrefix']),
+    );
+
+    const slotVnode = { slot: 'toolbar-end' };
+    const render = TypefaceSpecimen.setup(
+      { fontFamily: 'Demo', chrome: 'shy', density: 'compact', syncGroup: 'g1', syncUrl: 'hash' },
+      {
+        emit: vi.fn(),
+        slots: { default: () => [slotVnode] },
+        expose: (api) => {
+          exposed = api;
+        },
+      },
+    );
+    const vnode = render();
+    vnode.props.ref.value = spNode;
+    mountedCb!();
+
+    expect(hCalls.at(-1)?.[2]).toEqual([slotVnode]);
+    expect(spNode._propsApplied.at(-1)).toMatchObject({
+      chrome: 'shy',
+      density: 'compact',
+      syncGroup: 'g1',
+      syncUrl: 'hash',
+    });
+
+    expect((exposed!.getState as () => unknown)()).toEqual({ text: 'Hi' });
+    (exposed!.setText as (t: string) => void)('Updated');
+    (exposed!.setAxis as (tag: string, v: number) => void)('wght', 700);
+    expect((exposed!.getCss as () => string)()).toBe('font-weight: 500;');
+    expect(spNode.setText).toHaveBeenCalledWith('Updated');
+    expect(spNode.setAxis).toHaveBeenCalledWith('wght', 700);
+  });
+
+  it('TypefaceSpecimenElement reconciles relocated Light DOM slot nodes safely', async () => {
+    class FakeNode {
+      parentNode: FakeNode | null = null;
+      children: FakeNode[] = [];
+      appendChild<T extends FakeNode>(node: T): T {
+        if (node.parentNode) node.parentNode.removeChild(node);
+        node.parentNode = this;
+        this.children.push(node);
+        return node;
+      }
+      insertBefore<T extends FakeNode>(node: T, ref: FakeNode | null): T {
+        if (node.parentNode) node.parentNode.removeChild(node);
+        node.parentNode = this;
+        if (!ref) {
+          this.children.push(node);
+          return node;
+        }
+        const idx = this.children.indexOf(ref);
+        if (idx === -1) throw new Error('NotFoundError');
+        this.children.splice(idx, 0, node);
+        return node;
+      }
+      removeChild<T extends FakeNode>(node: T): T {
+        const idx = this.children.indexOf(node);
+        if (idx === -1) throw new Error('NotFoundError');
+        this.children.splice(idx, 1);
+        node.parentNode = null;
+        return node;
+      }
+      contains(target: FakeNode | null): boolean {
+        if (!target) return false;
+        if (target === this) return true;
+        return this.children.some((c) => c.contains(target));
+      }
+    }
+
+    vi.resetModules();
+    vi.stubGlobal('HTMLElement', FakeNode);
+    const { TypefaceSpecimenElement } = await import('../scripts/specimen/element-class');
+    const host = new TypefaceSpecimenElement() as unknown as FakeNode & {
+      removeChild: (c: FakeNode) => FakeNode;
+      insertBefore: (n: FakeNode, ref: FakeNode | null) => FakeNode;
+    };
+    const slotTarget = new FakeNode();
+    const relocated = new FakeNode();
+    const sibling = new FakeNode();
+    slotTarget.appendChild(relocated);
+    host.appendChild(slotTarget);
+
+    // Must not throw NotFoundError even though `relocated.parentNode` is `slotTarget`, not `host`.
+    expect(() => host.insertBefore(sibling, relocated)).not.toThrow();
+    expect(slotTarget.children).toEqual([sibling, relocated]);
+    expect(() => host.removeChild(relocated)).not.toThrow();
+    expect(slotTarget.children).toEqual([sibling]);
+  });
+
+  it('Vue GlyphsInspector accepts layout/density props and exposes imperative methods', () => {
+    stubRegistry();
+    const giNode = Object.assign(createFakeElement('glyph-inspector'), {
+      getState: vi.fn(() => ({ glyph: 'A', showOutlines: false })),
+      selectGlyph: vi.fn(() => true),
+      setWeight: vi.fn(),
+      setAxis: vi.fn(),
+      setAxes: vi.fn(),
+      toggleOutlines: vi.fn(),
+      setSearch: vi.fn(),
+    });
+    let exposed: Record<string, unknown> | null = null;
+    let mountedCb: (() => void) | null = null;
+
+    const { GlyphsInspector } = createVueAdapters({
+      defineComponent: (opts) => opts,
+      h: (type, props, children) => ({ type, props, children }),
+      ref: (initial) => ({ value: initial }),
+      onMounted: (fn) => {
+        mountedCb = fn;
+      },
+      onBeforeUnmount: () => {},
+      watch: () => {},
+    }) as {
+      GlyphsInspector: {
+        props: string[];
+        setup: (
+          props: Record<string, unknown>,
+          ctx: {
+            emit: (e: string, p: unknown) => void;
+            expose?: (e: Record<string, unknown>) => void;
+          },
+        ) => () => { props: { ref: { value: unknown } } };
+      };
+    };
+
+    expect(GlyphsInspector.props).toEqual(expect.arrayContaining(['layout', 'density']));
+    const render = GlyphsInspector.setup(
+      { fontFamily: 'Demo', layout: 'split-reverse', density: 'compact' },
+      {
+        emit: vi.fn(),
+        expose: (api) => {
+          exposed = api;
+        },
+      },
+    );
+    render().props.ref.value = giNode;
+    mountedCb!();
+
+    expect(giNode._propsApplied.at(-1)).toMatchObject({ layout: 'split-reverse', density: 'compact' });
+    expect((exposed!.getState as () => unknown)()).toEqual({ glyph: 'A', showOutlines: false });
+    expect((exposed!.selectGlyph as (c: string) => boolean)('g')).toBe(true);
+    (exposed!.setWeight as (w: string) => void)('700');
+    (exposed!.setAxis as (t: string, v: number) => void)('wght', 700);
+    (exposed!.setAxes as (c: Record<string, number>) => void)({ wght: 600, wdth: 90 });
+    (exposed!.toggleOutlines as (on?: boolean) => void)(true);
+    (exposed!.setSearch as (q: string) => void)('0041');
+    expect(giNode.selectGlyph).toHaveBeenCalledWith('g', undefined);
+    expect(giNode.setWeight).toHaveBeenCalledWith('700');
+    expect(giNode.setAxis).toHaveBeenCalledWith('wght', 700);
+    expect(giNode.setAxes).toHaveBeenCalledWith({ wght: 600, wdth: 90 });
+    expect(giNode.toggleOutlines).toHaveBeenCalledWith(true);
+    expect(giNode.setSearch).toHaveBeenCalledWith('0041');
+  });
+
+  it('GlyphInspectorElement reconciles relocated Light DOM slots and patches layout/density non-destructively', async () => {
+    class FakeNode {
+      parentNode: FakeNode | null = null;
+      children: FakeNode[] = [];
+      dataset: Record<string, string> = {};
+      isConnected = true;
+      appendChild<T extends FakeNode>(node: T): T {
+        if (node.parentNode) node.parentNode.removeChild(node);
+        node.parentNode = this;
+        this.children.push(node);
+        return node;
+      }
+      insertBefore<T extends FakeNode>(node: T, ref: FakeNode | null): T {
+        if (node.parentNode) node.parentNode.removeChild(node);
+        node.parentNode = this;
+        if (!ref) {
+          this.children.push(node);
+          return node;
+        }
+        const idx = this.children.indexOf(ref);
+        if (idx === -1) throw new Error('NotFoundError');
+        this.children.splice(idx, 0, node);
+        return node;
+      }
+      removeChild<T extends FakeNode>(node: T): T {
+        const idx = this.children.indexOf(node);
+        if (idx === -1) throw new Error('NotFoundError');
+        this.children.splice(idx, 1);
+        node.parentNode = null;
+        return node;
+      }
+      contains(target: FakeNode | null): boolean {
+        if (!target) return false;
+        if (target === this) return true;
+        return this.children.some((c) => c.contains(target));
+      }
+      querySelector() {
+        return row;
+      }
+    }
+    const row = new FakeNode();
+
+    vi.resetModules();
+    vi.stubGlobal('HTMLElement', FakeNode);
+    const { GlyphInspectorElement } = await import('../scripts/glyph-inspector/element-class');
+    const host = new GlyphInspectorElement() as unknown as FakeNode & {
+      layout?: string;
+      density?: string;
+      removeChild: (c: FakeNode) => FakeNode;
+      insertBefore: (n: FakeNode, ref: FakeNode | null) => FakeNode;
+    };
+    const slotTarget = new FakeNode();
+    const relocated = new FakeNode();
+    const sibling = new FakeNode();
+    slotTarget.appendChild(relocated);
+    host.appendChild(slotTarget);
+
+    host.layout = 'stacked';
+    host.density = 'compact';
+    expect(host.dataset.layout).toBe('stacked');
+    expect(row.dataset.layout).toBe('stacked');
+    expect(host.dataset.density).toBe('compact');
+
+    expect(() => host.insertBefore(sibling, relocated)).not.toThrow();
+    expect(slotTarget.children).toEqual([sibling, relocated]);
+    expect(() => host.removeChild(relocated)).not.toThrow();
+    expect(slotTarget.children).toEqual([sibling]);
   });
 });
 

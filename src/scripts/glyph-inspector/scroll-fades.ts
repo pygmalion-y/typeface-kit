@@ -2,6 +2,7 @@ import {
   GLYPH_INSPECTOR_SCROLL_FADE_LEEWAY_PX,
   GLYPH_INSPECTOR_SCROLL_OVERFLOW_EPSILON_PX,
   GLYPH_INSPECTOR_STACKED_MQ,
+  isGlyphInspectorStackedLayout,
 } from './constants';
 
 interface CategoryFadeTarget {
@@ -61,6 +62,7 @@ export function attachGlyphInspectorMobileScrollFades(
   });
 
   const mm = window.matchMedia(GLYPH_INSPECTOR_STACKED_MQ);
+  const isStacked = (): boolean => isGlyphInspectorStackedLayout(root.clientWidth, mm.matches);
   let observing = false;
   let appliedMobileState = false;
   let resizeObserverRaf = 0;
@@ -74,6 +76,8 @@ export function attachGlyphInspectorMobileScrollFades(
   };
 
   const ro = new ResizeObserver(scheduleSyncFromResize);
+  const rootRo = new ResizeObserver(scheduleSyncFromResize);
+  rootRo.observe(root);
 
   const startObserving = (): void => {
     if (observing) return;
@@ -93,8 +97,13 @@ export function attachGlyphInspectorMobileScrollFades(
     ro.disconnect();
   };
 
+  const disconnect = (): void => {
+    stopObserving();
+    rootRo.disconnect();
+  };
+
   const sync = (): void => {
-    if (!mm.matches) {
+    if (!isStacked()) {
       stopObserving();
       if (!appliedMobileState) return;
       appliedMobileState = false;
@@ -121,7 +130,7 @@ export function attachGlyphInspectorMobileScrollFades(
   panel.addEventListener(
     'scroll',
     () => {
-      if (mm.matches) {
+      if (isStacked()) {
         const h = readHorizontalFade(panel);
         setToggleAttr(panelShell, 'data-fade-h-start', h.overflow && h.start);
         setToggleAttr(panelShell, 'data-fade-h-end', h.overflow && h.end);
@@ -134,7 +143,7 @@ export function attachGlyphInspectorMobileScrollFades(
     t.category.addEventListener(
       'scroll',
       () => {
-        if (mm.matches) {
+        if (isStacked()) {
           const v = readVerticalFade(t.category);
           setToggleAttr(t.shell, 'data-fade-top', v.overflow && v.top);
           setToggleAttr(t.shell, 'data-fade-bottom', v.overflow && v.bottom);
@@ -145,7 +154,7 @@ export function attachGlyphInspectorMobileScrollFades(
   }
 
   mm.addEventListener('change', sync, { signal });
-  if (mm.matches) queueMicrotask(sync);
+  if (isStacked()) queueMicrotask(sync);
 
-  return { sync, disconnect: stopObserving };
+  return { sync, disconnect };
 }

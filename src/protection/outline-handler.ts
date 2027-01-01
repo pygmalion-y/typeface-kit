@@ -6,6 +6,8 @@
  */
 import * as opentype from 'opentype.js';
 import { BoundedCache } from '../scripts/glyph-inspector/bounded-cache';
+import type { VariableOtFont } from '../scripts/glyph-inspector/types';
+import { variableGlyphOutline } from '../scripts/glyph-inspector/variable-glyph';
 import type { FontMetricsPayload, OutlineEndpointResponse, OutlinePathCmd } from '../types/protection';
 import { createFontEdgeGuard, type FontEdgeGuardOptions } from './edge-guard';
 
@@ -37,9 +39,6 @@ interface OtFontLike {
   };
   glyphs: {
     get: (gid: number) => OtGlyphLike | undefined;
-  };
-  variation?: {
-    getTransform?: (glyph: OtGlyphLike, coords: Record<string, number>) => OtGlyphLike;
   };
 }
 
@@ -189,18 +188,17 @@ export function createGlyphOutlineHandler(options: GlyphOutlineHandlerOptions) {
     const base = font.glyphs.get(gid);
     if (!base) return jsonError(404, 'Glyph not found');
 
-    // Warm up CFF2 charstring parsing so variation.getTransform does not silently return default outlines.
+    // Warm up CFF2 charstring parsing so variation evaluation does not return empty outlines.
     void base.path;
 
     const requestedAxes = parseAxesParam(url.searchParams.get('axes'));
     const clampedCoords = clampCoordsToFvar(font, requestedAxes);
     const hasCoords = Object.keys(clampedCoords).length > 0;
-    const glyph =
-      hasCoords && typeof font.variation?.getTransform === 'function'
-        ? font.variation.getTransform(base, clampedCoords)
-        : base;
+    const varied = hasCoords
+      ? variableGlyphOutline(font as unknown as VariableOtFont, gid, clampedCoords)
+      : null;
 
-    const rawCmds = glyph.path?.commands ?? [];
+    const rawCmds = varied ? varied.commands : (base.path?.commands ?? []);
     const commands: OutlinePathCmd[] = rawCmds.map((cmd) => {
       const out: OutlinePathCmd = { type: cmd.type };
       if (cmd.x !== undefined) out.x = round(cmd.x, factor);
@@ -212,19 +210,29 @@ export function createGlyphOutlineHandler(options: GlyphOutlineHandlerOptions) {
       return out;
     });
 
-    const bb = commands.length > 0 ? glyph.getBoundingBox?.() : undefined;
+    const rawBbox =
+      commands.length > 0
+        ? varied
+          ? varied.bbox
+          : (() => {
+              const bb = base.getBoundingBox?.();
+              return bb
+                ? { minX: bb.x1, minY: bb.y1 ?? 0, maxX: bb.x2, maxY: bb.y2 ?? 0 }
+                : undefined;
+            })()
+        : undefined;
     const payload: OutlineEndpointResponse = {
       metrics: extractMetrics(font),
       glyph: {
         commands,
-        advanceWidth: round(glyph.advanceWidth ?? 0, factor),
-        ...(bb
+        advanceWidth: round(varied ? varied.advanceWidth : (base.advanceWidth ?? 0), factor),
+        ...(rawBbox
           ? {
               bbox: {
-                minX: round(bb.x1, factor),
-                minY: round(bb.y1 ?? 0, factor),
-                maxX: round(bb.x2, factor),
-                maxY: round(bb.y2 ?? 0, factor),
+                minX: round(rawBbox.minX, factor),
+                minY: round(rawBbox.minY, factor),
+                maxX: round(rawBbox.maxX, factor),
+                maxY: round(rawBbox.maxY, factor),
               },
             }
           : {}),

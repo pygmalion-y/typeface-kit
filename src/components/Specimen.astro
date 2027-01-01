@@ -123,6 +123,23 @@ const prefits = blocks.map((block) => {
   });
   return em === null ? null : { em, css: prefitFontSizeCss(em, block.fit) };
 });
+
+const renderOptionalSlot = async (name: string): Promise<string | null> => {
+  if (!Astro.slots.has(name)) return null;
+  const html = await Astro.slots.render(name);
+  return html.trim().length > 0 ? html : null;
+};
+
+const sharedToolbarStart = await renderOptionalSlot('toolbar-start');
+const sharedToolbarEnd = await renderOptionalSlot('toolbar-end');
+const sharedAfterEditor = await renderOptionalSlot('after-editor');
+const blockSlots = await Promise.all(
+  blocks.map(async (block) => ({
+    toolbarStart: (await renderOptionalSlot(`toolbar-start-${block.index}`)) ?? sharedToolbarStart,
+    toolbarEnd: (await renderOptionalSlot(`toolbar-end-${block.index}`)) ?? sharedToolbarEnd,
+    afterEditor: (await renderOptionalSlot(`after-editor-${block.index}`)) ?? sharedAfterEditor,
+  })),
+);
 ---
 <slot name="header" />
 <div
@@ -153,7 +170,17 @@ const prefits = blocks.map((block) => {
       locale={locale}
       formatWeight={formatWeight}
       classNames={classNames}
-    />
+    >
+      {blockSlots[block.index]?.toolbarStart ? (
+        <Fragment slot="toolbar-start" set:html={blockSlots[block.index]!.toolbarStart} />
+      ) : null}
+      {blockSlots[block.index]?.toolbarEnd ? (
+        <Fragment slot="toolbar-end" set:html={blockSlots[block.index]!.toolbarEnd} />
+      ) : null}
+      {blockSlots[block.index]?.afterEditor ? (
+        <Fragment slot="after-editor" set:html={blockSlots[block.index]!.afterEditor} />
+      ) : null}
+    </SpecimenBlock>
   ))}
   <template data-ot-template>
     <div class="tf-opentype-panel__header opentype-panel__header">
